@@ -1,0 +1,17 @@
+{
+  "name": "amaristo-crm",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.18.0",
+  "scripts": {
+    "dev": "pnpm --filter @amaristo/web dev",
+    "build": "pnpm --filter @amaristo/domain build && pnpm --filter @amaristo/web build",
+    "lint": "pnpm --filter @amaristo/domain lint && pnpm --filter @amaristo/web lint",
+    "test": "pnpm --filter @amaristo/domain test",
+    "test:e2e": "pnpm --filter @amaristo/web test:e2e",
+    "seed:catalogo": "pnpm --filter @amaristo/domain seed:catalogo"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

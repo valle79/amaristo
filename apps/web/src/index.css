@@ -1,0 +1,65 @@
+﻿:root {
+  --ciruela: #2B072E;
+  --ciruela-media: #5A2A60;
+  --oro: #DAB14E;
+  --papel: #F5F2F6;
+  --hoja: #FFFFFF;
+  --vino: #A3283F;
+  --oliva: #4F6B3A;
+  --ink: #2B072E;
+  --ink-muted: #5A4A5E;
+  --line: #D8CEDB;
+  --line-strong: #B9A7BF;
+  --shadow: 0 1px 2px rgba(43, 7, 46, 0.06);
+  --radius: 3px;
+  --transition: 160ms ease;
+  --font-title: 'Stardos Stencil', Georgia, serif;
+  --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+  --max-width: 1360px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html { font-size: 16px; }
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: #EAE4EC;
+  line-height: 1.4;
+  min-width: 320px;
+}
+
+img { max-width: 100%; display: block; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+input, select, textarea { font: inherit; color: inherit; background: var(--hoja); }
+table { border-collapse: collapse; width: 100%; }
+
+#root { min-height: 100vh; }
+
+.bootError {
+  padding: 48px 24px;
+  font-family: var(--font-body);
+  color: var(--ciruela);
+  text-align: center;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ciruela-media);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,167 @@
+.printContent {
+  display: block;
+}
+
+.quoteHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  border-bottom: 3px solid #DAB14E;
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+}
+
+
+
+.logoSection {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.logo {
+  width: 80px;
+  height: 80px;
+  display: block;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  color-adjust: exact;
+}
+
+.companyInfo h1 {
+  margin: 0;
+  font-size: 1.8rem;
+  color: #2B072E;
+  font-weight: 700;
+}
+
+.companyInfo p {
+  margin: 4px 0 0 0;
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.quoteMeta {
+  text-align: right;
+}
+
+.quoteNumber {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #2B072E;
+  margin: 0 0 8px 0;
+}
+
+.quoteDates {
+  font-size: 0.9rem;
+  color: #666;
+  line-height: 1.6;
+}
+
+.clientInfo {
+  background: #F8F6F9;
+  padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 24px;
+}
+
+.clientInfo p {
+  margin: 0;
+  line-height: 1.8;
+  font-size: 0.95rem;
+}
+
+.quoteFooter {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 2px solid #E5DDE8;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+@media print {
+  @page {
+    margin: 1cm;
+    size: A4 portrait;
+  }
+
+  /* Forzar impresión de colores e imágenes */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  /* Ocultar absolutamente TODO */
+  body * {
+    visibility: hidden !important;
+  }
+
+  /* Solo mostrar el contenido a imprimir */
+  [data-print="true"],
+  [data-print="true"] * {
+    visibility: visible !important;
+  }
+
+  /* Posicionar el contenido de impresión */
+  [data-print="true"] {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+  }
+
+  .quoteHeader {
+    page-break-after: avoid;
+    display: flex !important;
+    justify-content: space-between !important;
+    border-bottom: 3px solid #DAB14E !important;
+  }
+
+  .logoSection {
+    display: flex !important;
+    align-items: center !important;
+    gap: 16px !important;
+  }
+
+  .logo {
+    display: block !important;
+    visibility: visible !important;
+    width: 80px !important;
+    height: 80px !important;
+    min-width: 80px !important;
+    min-height: 80px !important;
+    max-width: 80px !important;
+    max-height: 80px !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  .companyInfo {
+    display: block !important;
+  }
+
+  .companyInfo h1,
+  .companyInfo p {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .clientInfo {
+    page-break-after: avoid;
+    background: #F8F6F9 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .quoteFooter {
+    page-break-before: avoid;
+  }
+
+  table {
+    page-break-inside: avoid;
+  }
+}
