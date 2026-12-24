@@ -3,7 +3,7 @@
   base = "apps/web"
   
   # Comando para hacer el build
-  command = "npm run build"
+  command = "cd ../.. && pnpm build"
   
   # Directorio donde están los archivos compilados
   publish = "dist"
