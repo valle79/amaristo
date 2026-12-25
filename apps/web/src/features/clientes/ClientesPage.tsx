@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import {
@@ -28,6 +27,7 @@ import { Pagination, usePagination } from '@/ui/Pagination';
 import { useUpdateClientChannels } from '@/data/hooks';
 import { CHANNEL_LABELS, COMMUNICATION_CHANNELS, type ChannelPreference, type CommunicationChannel } from '@amaristo/domain';
 import shared from '@/ui/Kit.module.css';
+import { QuoteBuilder } from '@/features/cotizador/QuoteBuilder';
 
 const STAGES: ClientStage[] = ['Prospecto', 'Cotizado', 'Nuevo', 'Recurrente', 'En riesgo', 'Inactivo'];
 const LEVELS: LoyaltyLevelName[] = ['Corona Bronce', 'Corona Plata', 'Corona Oro', 'Corona Real'];
@@ -58,7 +58,6 @@ function stageTone(stage: ClientStage): 'neutral' | 'gold' | 'green' | 'red' | '
 export function ClientesPage() {
   const { role } = useApp();
   const perms = usePermissions(role);
-  const navigate = useNavigate();
   const clients = useClients();
   const saveClient = useSaveClient();
   const addInteraction = useAddInteraction();
@@ -69,6 +68,7 @@ export function ClientesPage() {
   const [editing, setEditing] = useState<Client | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [quoteClientId, setQuoteClientId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const form = useForm<ClientFormInput>({ resolver: zodResolver(clientSchema), defaultValues: emptyForm });
@@ -171,7 +171,7 @@ export function ClientesPage() {
                       <Button size="sm" variant="secondary" onClick={() => { interactionsPagination.setPage(1); setSelectedId(c.id); }}>Ficha</Button>
                       {perms.manageClientsAndQuote && <>
                         <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>Editar</Button>
-                        <Button size="sm" onClick={() => navigate(`/cotizador?clientId=${c.id}`)}>Cotizar</Button>
+                        <Button size="sm" onClick={() => { setFeedback(null); setQuoteClientId(c.id); }}>Cotizar</Button>
                       </>}
                     </div>
                   </td>
@@ -240,7 +240,7 @@ export function ClientesPage() {
           </div>
           <p><strong>{selected.reasonName}</strong> · {selected.documentType} {selected.documentNumber} · {selected.type}</p>
           <p style={{ color: 'var(--ink-muted)' }}>{selected.contactName} · {selected.phone} · {selected.district} · Vendedor: {selected.seller}</p>
-          {perms.manageClientsAndQuote && <div style={{ marginBottom: 16 }}><Button onClick={() => { setSelectedId(null); navigate(`/cotizador?clientId=${selected.id}`); }}>Crear cotización</Button></div>}
+          {perms.manageClientsAndQuote && <div style={{ marginBottom: 16 }}><Button onClick={() => { setSelectedId(null); setFeedback(null); setQuoteClientId(selected.id); }}>Crear cotización</Button></div>}
 
           <InteractionForm clientId={selected.id} role={role} onSaved={() => addInteraction.reset()} />
           {perms.manageClientsAndQuote && (
@@ -268,6 +268,17 @@ export function ClientesPage() {
             <Pagination state={interactionsPagination} compact />
           </Panel>
         </Modal>
+      )}
+
+      {quoteClientId && perms.manageClientsAndQuote && (
+        <QuoteBuilder
+          key={quoteClientId}
+          initialClientId={quoteClientId}
+          role={role}
+          onClose={() => setQuoteClientId(null)}
+          onDone={(text) => { setQuoteClientId(null); setFeedback({ type: 'ok', text }); }}
+          onError={(text) => setFeedback({ type: 'err', text })}
+        />
       )}
     </PageSection>
   );

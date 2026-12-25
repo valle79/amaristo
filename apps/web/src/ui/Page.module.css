@@ -2,29 +2,30 @@
 .header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 16px;
-  margin-bottom: 20px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
 .eyebrow {
   margin: 0 0 4px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--oro);
+  color: var(--brand-teal-deep);
 }
 .title {
   margin: 0;
   font-family: var(--font-title);
-  font-size: clamp(1.8rem, 3vw, 2.6rem);
-  line-height: 1.05;
-  color: var(--ciruela);
-  font-weight: 600;
+  font-size: clamp(1.65rem, 2.8vw, 2.3rem);
+  line-height: 1.12;
+  color: var(--brand-purple);
+  font-weight: 700;
+  letter-spacing: -0.035em;
 }
-.subtitle { margin: 6px 0 0; color: var(--ink-muted); max-width: 760px; }
+.subtitle { margin: 6px 0 0; color: var(--text-muted); max-width: 760px; font-size: 0.9rem; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .body { min-width: 0; }

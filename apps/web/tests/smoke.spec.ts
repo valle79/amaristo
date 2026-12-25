@@ -90,6 +90,23 @@ test('sidebar móvil se abre, navega y cierra', async ({ page }) => {
   await expect.poll(() => sidebar.evaluate((el) => el.getBoundingClientRect().x)).toBeLessThan(0);
 });
 
+test('Cotizar desde clientes abre el formulario con el cliente preseleccionado', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/clientes');
+  await page.getByRole('button', { name: 'Cotizar' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva cotización' });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL('/clientes');
+  await expect(dialog.getByText('Cliente seleccionado')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Guardar cotización' })).toBeDisabled();
+});
+
+test('enlace directo a cotizador con clientId abre el formulario', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto('/cotizador?clientId=demo');
+  await expect(page.getByRole('dialog', { name: 'Nueva cotización' })).toBeVisible();
+});
+
 test('sidebar respeta la matriz de roles', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto('/');

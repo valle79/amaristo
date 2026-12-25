@@ -6,7 +6,7 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  border-bottom: 3px solid #DAB14E;
+  border-bottom: 3px solid var(--brand-gold);
   padding-bottom: 20px;
   margin-bottom: 24px;
 }
@@ -31,14 +31,15 @@
 .companyInfo h1 {
   margin: 0;
   font-size: 1.8rem;
-  color: #2B072E;
+  color: var(--brand-purple);
   font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .companyInfo p {
   margin: 4px 0 0 0;
   font-size: 0.9rem;
-  color: #666;
+  color: var(--text-muted);
 }
 
 .quoteMeta {
@@ -48,20 +49,21 @@
 .quoteNumber {
   font-size: 1.5rem;
   font-weight: 700;
-  color: #2B072E;
+  color: var(--brand-purple);
   margin: 0 0 8px 0;
 }
 
 .quoteDates {
   font-size: 0.9rem;
-  color: #666;
+  color: var(--text-muted);
   line-height: 1.6;
 }
 
 .clientInfo {
-  background: #F8F6F9;
+  background: var(--surface-muted);
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
   margin-bottom: 24px;
 }
 
@@ -74,10 +76,10 @@
 .quoteFooter {
   margin-top: 32px;
   padding-top: 20px;
-  border-top: 2px solid #E5DDE8;
+  border-top: 1px solid var(--border);
   text-align: center;
   font-size: 0.85rem;
-  color: #666;
+  color: var(--text-muted);
 }
 
 @media print {
@@ -116,7 +118,7 @@
     page-break-after: avoid;
     display: flex !important;
     justify-content: space-between !important;
-    border-bottom: 3px solid #DAB14E !important;
+    border-bottom: 3px solid #E5B94F !important;
   }
 
   .logoSection {
@@ -152,7 +154,7 @@
 
   .clientInfo {
     page-break-after: avoid;
-    background: #F8F6F9 !important;
+    background: #F8FAFC !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

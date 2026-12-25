@@ -1,17 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Eye, Send, Check, X, ShoppingCart, Printer } from 'lucide-react';
 import {
-  calculateQuoteLine,
-  loyaltyDiscountRate,
-  signedQuantity,
-  sumQuoteTotals,
-  type Client,
   type PaymentMethod,
   type Quote,
   type QuoteLine,
   type QuoteStatus,
-  type Sku,
 } from '@amaristo/domain';
 import { useApp } from '@/app/providers/AppProvider';
 import {
@@ -19,25 +13,17 @@ import {
   useClients,
   useConfig,
   useConvertQuoteToSale,
-  useCreateQuote,
   usePermissions,
   useQuotes,
   useShareWhatsApp,
   useUpdateQuoteStatus,
 } from '@/data/hooks';
+import { QuoteBuilder } from './QuoteBuilder';
 import { PageSection } from '@/ui/PageSection';
 import { Pagination, usePagination } from '@/ui/Pagination';
 import { Badge, Button, EmptyState, ErrorBanner, Field, Modal, Panel, SuccessBanner, TableWrap, formatDate, formatSoles } from '@/ui/Kit';
-import { ProductPicker, type ProductPickerOption } from './ProductPicker';
 import shared from '@/ui/Kit.module.css';
 import styles from './CotizadorPage.module.css';
-
-interface DraftRow {
-  key: string;
-  skuId: string;
-  quantity: number;
-  manualRate: number;
-}
 
 function statusTone(status: QuoteStatus): 'neutral' | 'gold' | 'green' | 'red' | 'plum' {
   switch (status) {
@@ -87,8 +73,8 @@ function printQuote(quote: Quote, showMargins: boolean): void {
   <title>Cotización ${escapeHtml(quote.number)}</title>
   <style>
     * { box-sizing: border-box; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #29232b; margin: 0; padding: 32px; font-size: 12px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #DAB14E; padding-bottom: 18px; margin-bottom: 24px; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #202334; margin: 0; padding: 32px; font-size: 12px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #E5B94F; padding-bottom: 18px; margin-bottom: 24px; }
     .brand-section {
   display: flex;
   align-items: center;
@@ -110,29 +96,29 @@ function printQuote(quote: Quote, showMargins: boolean): void {
 .brand {
   font-size: 22px;
   font-weight: 700;
-  color: #51243f;
+  color: #271033;
 }
 
 .notice {
   margin-top: 5px;
   font-size: 10px;
-  color: #777;
+  color: #64748B;
 }
-    .notice { margin-top: 6px; font-size: 10px; color: #777; }
+    .notice { margin-top: 6px; font-size: 10px; color: #64748B; }
     .quote-info { text-align: right; line-height: 1.8; }
-    .quote-number { font-size: 18px; font-weight: 700; color: #51243f; }
+    .quote-number { font-size: 18px; font-weight: 700; color: #271033; }
     .client { margin-bottom: 22px; line-height: 1.8; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
     tr { page-break-inside: avoid; break-inside: avoid; }
-    th { background: #51243f !important; color: #fff !important; text-align: left; padding: 10px 8px; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    td { border-bottom: 1px solid #e5e0e4; padding: 10px 8px; vertical-align: top; }
+    th { background: #271033 !important; color: #fff !important; text-align: left; padding: 10px 8px; font-size: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    td { border-bottom: 1px solid #E5E7EB; padding: 10px 8px; vertical-align: top; }
     .number { text-align: right; white-space: nowrap; }
     .totals { width: 320px; max-width: 100%; margin-left: auto; margin-top: 24px; }
-    .total-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid #e5e0e4; }
-    .total-final { background: #f5f0f4; color: #51243f; font-size: 16px; font-weight: 700; border-bottom: 3px solid #DAB14E; margin-top: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #ddd; text-align: center; color: #777; font-size: 10px; }
+    .total-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid #E5E7EB; }
+    .total-final { background: #F4F6FA; color: #271033; font-size: 16px; font-weight: 700; border-bottom: 3px solid #E5B94F; margin-top: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #E5E7EB; text-align: center; color: #64748B; font-size: 10px; }
     @page { size: A4; margin: 15mm; }
     @media print { body { padding: 0; } }
   </style>
@@ -210,6 +196,16 @@ export function CotizadorPage() {
   const openBuilder = () => {
     setParams({});
     setShowBuilder(true);
+  };
+
+  const clientIdParam = params.get('clientId');
+  useEffect(() => {
+    if (clientIdParam && perms.manageClientsAndQuote) setShowBuilder(true);
+  }, [clientIdParam, perms.manageClientsAndQuote]);
+
+  const closeBuilder = () => {
+    setShowBuilder(false);
+    if (clientIdParam) setParams({}, { replace: true });
   };
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -295,7 +291,7 @@ export function CotizadorPage() {
                         </Button>
                       )}
                       {perms.manageClientsAndQuote && ['Aprobada', 'Enviada'].includes(q.status) && !q.requiresAdminApproval && (
-                        <Button size="sm" onClick={() => run(() => convert.mutateAsync({ quoteId: q.id, paymentMethod, user: role, role }), `Venta generada desde ${q.number}.`)} title="Convertir a venta">
+                        <Button size="sm" className={shared.btn_featured} onClick={() => run(() => convert.mutateAsync({ quoteId: q.id, paymentMethod, user: role, role }), `Venta generada desde ${q.number}.`)} title="Convertir a venta">
                           <ShoppingCart size={16} />
                         </Button>
                       )}
@@ -314,8 +310,8 @@ export function CotizadorPage() {
         <QuoteBuilder
           initialClientId={params.get('clientId') ?? undefined}
           role={role}
-          onClose={() => setShowBuilder(false)}
-          onDone={(text) => { setShowBuilder(false); setFeedback({ type: 'ok', text }); }}
+          onClose={closeBuilder}
+          onDone={(text) => { closeBuilder(); setFeedback({ type: 'ok', text }); }}
           onError={(text) => setFeedback({ type: 'err', text })}
         />
       )}
@@ -356,221 +352,6 @@ export function CotizadorPage() {
         </Modal>
       )}
     </PageSection>
-  );
-}
-
-function QuoteBuilder({ initialClientId, role, onClose, onDone, onError }: {
-  initialClientId?: string;
-  role: 'Administrador' | 'Vendedor' | 'Almacén';
-  onClose: () => void;
-  onDone: (text: string) => void;
-  onError: (text: string) => void;
-}) {
-  const clients = useClients();
-  const catalog = useCatalog();
-  const config = useConfig();
-  const create = useCreateQuote();
-  const [clientId, setClientId] = useState(initialClientId ?? '');
-  const [rows, setRows] = useState<DraftRow[]>([]);
-  const [status, setStatus] = useState<'Borrador' | 'Enviada'>('Enviada');
-  const [notes, setNotes] = useState('');
-  const [error, setError] = useState('');
-
-  const cfg = config.data;
-  const clientList = clients.data ?? [];
-  const client: Client | undefined = clientList.find((c) => c.id === clientId);
-  const skus = catalog.skus.data ?? [];
-  const products = catalog.products.data ?? [];
-  const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const skuById = useMemo(() => new Map(skus.map((s) => [s.id, s])), [skus]);
-  const stockBySku = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const m of catalog.movements.data ?? []) {
-      totals.set(m.skuId, (totals.get(m.skuId) ?? 0) + signedQuantity(m));
-    }
-    return totals;
-  }, [catalog.movements.data]);
-  const pickerOptions: ProductPickerOption[] = useMemo(() => skus.map((s) => {
-    const p = productById.get(s.productId);
-    return {
-      sku: s,
-      productName: p?.name ?? s.code,
-      brand: p?.brand ?? '',
-      category: p?.category ?? 'Sin categoría',
-      stock: stockBySku.get(s.id) ?? 0,
-      minStock: s.minStock,
-    };
-  }), [skus, productById, stockBySku]);
-  const selectedSkuIds = useMemo(() => new Set(rows.map((r) => r.skuId)), [rows]);
-  const loyaltyRate = client ? loyaltyDiscountRate(client.loyaltyLevel, cfg?.loyaltyLevels) : 0;
-  const maxDiscountRate = role === 'Administrador' ? 1 : (cfg?.manualDiscountMaxSeller ?? 0.03);
-
-  const computed = rows.map((row) => {
-    const sku = skuById.get(row.skuId);
-    if (!sku || !cfg) return null;
-    const calc = calculateQuoteLine({
-      unitListPriceCents: sku.priceCents,
-      quantity: row.quantity,
-      unitCostWithoutIgvCents: sku.averageCostCents,
-      loyaltyRate,
-      manualRate: Math.min(maxDiscountRate, Math.max(0, row.manualRate)),
-      maxManualRate: maxDiscountRate,
-      igvRate: cfg.igvRate,
-      tiers: cfg.volumeDiscountTiers,
-    });
-    return { row, sku, calc };
-  }).filter((x): x is NonNullable<typeof x> => x !== null);
-
-  const totals = sumQuoteTotals(computed.map(({ calc }) => ({
-    grossCents: calc.grossCents,
-    lineTotalCents: calc.lineTotalCents,
-    lineBaseCents: calc.lineBaseCents,
-    lineIgvCents: calc.lineIgvCents,
-    lineCostCents: calc.lineCostCents,
-  })));
-  const needsApproval = computed.some(({ calc }) => calc.belowMinimumMargin) ||
-    (role !== 'Administrador' && computed.some(({ calc }) => calc.manualRate > (cfg?.manualDiscountMaxSeller ?? 0.03)));
-  const discountBreakdown = computed.reduce((acc, { calc }) => {
-    const volume = Math.round(calc.grossCents * calc.volumeRate);
-    const loyalty = Math.round((calc.grossCents - volume) * calc.loyaltyRate);
-    return { volumeCents: acc.volumeCents + volume, loyaltyCents: acc.loyaltyCents + loyalty };
-  }, { volumeCents: 0, loyaltyCents: 0 });
-  const manualDiscountCents = Math.max(0, totals.discountCents - discountBreakdown.volumeCents - discountBreakdown.loyaltyCents);
-  const firstRate = rows[0]?.manualRate ?? 0;
-  const generalDiscountRate = rows.length > 0 && rows.every((r) => r.manualRate === firstRate) ? firstRate : null;
-
-  const addSku = (sku: Sku) => {
-    if ((stockBySku.get(sku.id) ?? 0) <= 0) return;
-    setRows((prev) => {
-      const existing = prev.find((r) => r.skuId === sku.id);
-      if (existing) return prev.map((r) => (r.skuId === sku.id ? { ...r, quantity: r.quantity + 1 } : r));
-      return [...prev, { key: `${sku.id}_${Date.now()}`, skuId: sku.id, quantity: 1, manualRate: 0 }];
-    });
-  };
-
-  return (
-    <Modal title="Nueva cotización" onClose={onClose} wide>
-      <ErrorBanner message={error} />
-      <div className={shared.formGrid} style={{ marginBottom: 16 }}>
-        <Field label="Cliente">
-          <select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-            <option value="">Seleccionar cliente…</option>
-            {clientList.map((c) => <option key={c.id} value={c.id}>{c.tradeName} · {c.loyaltyLevel}</option>)}
-          </select>
-        </Field>
-        <Field label="Estado inicial">
-          <select value={status} onChange={(e) => setStatus(e.target.value as 'Borrador' | 'Enviada')}>
-            <option value="Enviada">Enviada</option>
-            <option value="Borrador">Borrador</option>
-          </select>
-        </Field>
-        <Field label="Notas">
-          <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </Field>
-      </div>
-
-      <ProductPicker options={pickerOptions} selectedSkuIds={selectedSkuIds} onAdd={addSku} />
-
-      <Panel title="Líneas de cotización">
-        <TableWrap style={{ maxHeight: 320 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Producto</th><th className={shared.num}>Stock</th><th className={shared.num}>Cant.</th>
-                <th className={shared.num}>Descuento %</th>
-                <th className={shared.num}>Total línea</th><th className={shared.num}>Margen</th><th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {computed.map(({ row, sku, calc }) => {
-                const stock = stockBySku.get(sku.id) ?? 0;
-                return (
-                <tr key={row.key}>
-                  <td>
-                    <strong>{productById.get(sku.productId)?.name ?? sku.code}</strong>
-                    <br />
-                    <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
-                      {sku.presentation} / {sku.variant} · <span style={{ fontFamily: 'var(--font-mono)' }}>{sku.code}</span>
-                    </span>
-                    {(calc.volumeRate > 0 || calc.loyaltyRate > 0) && (
-                      <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {calc.volumeRate > 0 && <span>Volumen {(calc.volumeRate * 100).toFixed(0)} %</span>}
-                        {calc.volumeRate > 0 && calc.loyaltyRate > 0 && ' · '}
-                        {calc.loyaltyRate > 0 && <span>Fidelidad {(calc.loyaltyRate * 100).toFixed(0)} %</span>}
-                      </div>
-                    )}
-                  </td>
-                  <td className={shared.num}>
-                    <Badge tone={stock <= 0 ? 'red' : stock < row.quantity ? 'gold' : 'green'}>{stock}</Badge>
-                    {stock < row.quantity && <div style={{ fontSize: '0.72rem', color: 'var(--vino)' }}>Cant. &gt; stock</div>}
-                  </td>
-                  <td><input type="number" min="1" step="1" value={row.quantity} onChange={(e) => setRows((p) => p.map((r) => r.key === row.key ? { ...r, quantity: Math.max(1, Math.floor(Number(e.target.value) || 1)) } : r))} style={{ width: 68, padding: 4 }} /></td>
-                  <td>
-                    <input type="number" min="0" max={maxDiscountRate * 100} step="0.5" value={Number((row.manualRate * 100).toFixed(2))} title="Descuento adicional sobre esta línea (%)" onChange={(e) => setRows((p) => p.map((r) => r.key === row.key ? { ...r, manualRate: Math.min(maxDiscountRate, Math.max(0, (Number(e.target.value) || 0) / 100)) } : r))} style={{ width: 68, padding: 4 }} />
-                  </td>
-                  <td className={shared.num}>{formatSoles(calc.lineTotalCents)}</td>
-                  <td className={shared.num}>{calc.belowMinimumMargin ? <Badge tone="red">{(calc.marginRate * 100).toFixed(2)} %</Badge> : `${(calc.marginRate * 100).toFixed(2)} %`}</td>
-                  <td><Button size="sm" variant="ghost" onClick={() => setRows((p) => p.filter((r) => r.key !== row.key))}>Quitar</Button></td>
-                </tr>
-                );
-              })}
-              {computed.length === 0 && <tr><td colSpan={7}><EmptyState>Agrega al menos un producto para calcular la cotización.</EmptyState></td></tr>}
-            </tbody>
-          </table>
-        </TableWrap>
-          <div style={{ maxWidth: 340, marginLeft: 'auto', marginTop: 12 }}>
-            <div className={shared.totalLine}><span>Subtotal</span><strong>{formatSoles(totals.subtotalCents)}</strong></div>
-            <div className={shared.totalLine}><span>Descuentos</span><strong>-{formatSoles(totals.discountCents)}</strong></div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', paddingLeft: 6, marginTop: 4 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Volumen</span><strong style={{ fontFamily: 'var(--font-mono)' }}>-{formatSoles(discountBreakdown.volumeCents)}</strong></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Fidelidad</span><strong style={{ fontFamily: 'var(--font-mono)' }}>-{formatSoles(discountBreakdown.loyaltyCents)}</strong></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Adicional</span><strong style={{ fontFamily: 'var(--font-mono)' }}>-{formatSoles(manualDiscountCents)}</strong></div>
-            </div>
-            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10, fontSize: '0.78rem', color: 'var(--ciruela)', fontWeight: 600 }}>
-              Descuento adicional a todas las líneas (%)
-              <input
-                type="number"
-                min="0"
-                max={maxDiscountRate * 100}
-                step="0.5"
-                value={generalDiscountRate === null ? '' : Number((generalDiscountRate * 100).toFixed(2))}
-                placeholder={rows.length === 0 || generalDiscountRate !== null ? '0' : 'Distintos por línea'}
-                onChange={(e) => {
-                  const rate = Math.min(maxDiscountRate, Math.max(0, (Number(e.target.value) || 0) / 100));
-                  setRows((p) => p.map((r) => ({ ...r, manualRate: rate })));
-                }}
-                style={{ width: 80, padding: 5 }}
-              />
-            </label>
-            <div className={shared.totalLine}><span>Base imponible</span><strong>{formatSoles(totals.baseCents)}</strong></div>
-            <div className={shared.totalLine}><span>IGV</span><strong>{formatSoles(totals.igvCents)}</strong></div>
-            <div className={`${shared.totalLine} ${shared.totalHighlight}`}><span>Total</span><strong>{formatSoles(totals.totalCents)}</strong></div>
-            {needsApproval && <ErrorBanner message="Una o más líneas están bajo el margen mínimo o superan el descuento del vendedor; requiere aprobación de Administrador." />}
-          </div>
-      </Panel>
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button disabled={!clientId || computed.length === 0 || create.isPending} onClick={async () => {
-          setError('');
-          try {
-            await create.mutateAsync({
-              clientId,
-              seller: role,
-              sellerRole: role,
-              status,
-              notes,
-              lines: rows.map((r) => ({ skuId: r.skuId, quantity: r.quantity, manualRate: r.manualRate })),
-            });
-            onDone('Cotización guardada.');
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : 'No se pudo guardar';
-            setError(msg);
-            onError(msg);
-          }
-        }}>Guardar cotización</Button>
-      </div>
-    </Modal>
   );
 }
 
@@ -624,7 +405,7 @@ function QuotePrint({ quote, demoNotice, showMargins }: { quote: Quote; demoNoti
                 <td>
                   <strong>{l.productName}</strong>
                   <br />
-                  <span style={{ fontSize: '0.85rem', color: '#666' }}>{l.presentation}</span>
+                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{l.presentation}</span>
                 </td>
                 <td className={shared.num}>{l.quantity}</td>
                 <td className={shared.num}>{formatSoles(Math.round(l.lineTotalCents / l.quantity))}</td>

@@ -7,8 +7,8 @@ import { useCatalog, useClients, useConfig, usePermissions, useQuotes, useSales,
 import { PageSection } from '@/ui/PageSection';
 import { Badge, Button, Metric, Panel, TableWrap, formatDate, formatSoles } from '@/ui/Kit';
 import shared from '@/ui/Kit.module.css';
-
-const COLORS = ['#2B072E', '#DAB14E', '#5A2A60', '#A3283F', '#4F6B3A', '#8C6D93'];
+import { getChartTheme } from '@/ui/designTokens';
+import styles from './DashboardPage.module.css';
 
 function monthKey(iso: string): string {
   return iso.slice(0, 7);
@@ -31,6 +31,7 @@ export function DashboardPage() {
   const alerts = useStockAlerts();
   const navigate = useNavigate();
   const [months, setMonths] = useState(12);
+  const chart = useMemo(() => getChartTheme(), []);
 
   const now = useMemo(() => new Date(), []);
   const to = useMemo(() => new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString(), [now]);
@@ -92,8 +93,8 @@ export function DashboardPage() {
       subtitle="Indicadores calculados desde los registros reales del prototipo."
       actions={
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <label style={{ fontSize: '0.84rem' }}>Ventana:
-            <select value={months} onChange={(e) => setMonths(Number(e.target.value))} style={{ marginLeft: 6, padding: '6px 8px' }}>
+          <label className={styles.windowControl}>Ventana:
+            <select className={styles.windowSelect} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
               <option value={3}>3 meses</option>
               <option value={6}>6 meses</option>
               <option value={12}>12 meses</option>
@@ -103,7 +104,7 @@ export function DashboardPage() {
         </div>
       }
     >
-      <div className={shared.metricsGrid} style={{ marginBottom: 18 }}>
+      <div className={`${shared.metricsGrid} ${styles.kpiGrid}`}>
         <Metric label="Ventas netas" value={formatSoles(indicators.ventasNetasCents)} detail={delta} tone="gold" />
         {perms.viewMargins && <Metric label="Margen bruto" value={formatSoles(indicators.margenBrutoCents)} detail={`${(indicators.margenBrutoRate * 100).toFixed(2)} % sobre base`} />}
         <Metric label="Ticket promedio" value={formatSoles(indicators.ticketPromedioCents)} />
@@ -117,14 +118,19 @@ export function DashboardPage() {
       <div className={shared.split}>
         <div>
           <Panel title="Ventas netas por mes" subtitle="Base imponible sin IGV; julio y diciembre muestran pico estacional.">
-            <div style={{ height: 280 }}>
+            <div className={styles.chartBox}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthly}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5DDE8" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `S/ ${v}`} />
-                  <Tooltip formatter={(v) => `S/ ${Number(v).toFixed(2)}`} />
-                  <Bar dataKey="ventas" name="Ventas netas" fill="#2B072E" />
+                <BarChart data={monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="4 4" stroke={chart.gridColor} vertical={false} />
+                  <XAxis dataKey="month" tick={chart.axisTick} axisLine={false} tickLine={false} dy={6} />
+                  <YAxis tick={chart.axisTick} axisLine={false} tickLine={false} tickFormatter={(v) => `S/ ${v}`} width={62} />
+                  <Tooltip
+                    formatter={(v) => `S/ ${Number(v).toFixed(2)}`}
+                    contentStyle={chart.tooltipStyle}
+                    labelStyle={chart.labelStyle}
+                    cursor={chart.cursorStyle}
+                  />
+                  <Bar dataKey="ventas" name="Ventas netas" fill={chart.barColor} radius={[6, 6, 0, 0]} maxBarSize={42} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -141,7 +147,7 @@ export function DashboardPage() {
                       <tr key={p.skuId}>
                         <td>
                           <strong>{display?.name ?? p.code}</strong>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                          <div className={styles.subText}>
                             {[display?.detail, p.code].filter(Boolean).join(' · ')}
                           </div>
                         </td>
@@ -159,44 +165,52 @@ export function DashboardPage() {
 
         <div>
           <Panel title="Ventas por categoría" subtitle="Distribución de la base imponible.">
-            <div style={{ height: 240 }}>
+            <div className={styles.chartBoxPie}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={indicators.categoriaVentas} dataKey="solesCents" nameKey="category" outerRadius={85}>
-                    {indicators.categoriaVentas.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                  <Pie
+                    data={indicators.categoriaVentas}
+                    dataKey="solesCents"
+                    nameKey="category"
+                    outerRadius={88}
+                    paddingAngle={2}
+                    stroke={chart.tooltipStyle.background}
+                    strokeWidth={2}
+                  >
+                    {indicators.categoriaVentas.map((_, i) => <Cell key={i} fill={chart.colors[i % chart.colors.length]} />)}
                   </Pie>
-                  <Tooltip formatter={(v) => formatSoles(Number(v))} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Tooltip formatter={(v) => formatSoles(Number(v))} contentStyle={chart.tooltipStyle} labelStyle={chart.labelStyle} />
+                  <Legend iconType="circle" iconSize={8} wrapperStyle={chart.legendStyle} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
           </Panel>
 
           <Panel title="Alertas prioritarias" actions={perms.registerEntriesAndMermas && <Button size="sm" variant="secondary" onClick={() => navigate('/inventario')}>Ver inventario</Button>}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className={styles.alertList}>
               {(alerts.data?.alerts ?? []).slice(0, 8).map((a, i) => {
                 const display = skuDisplayById.get(a.skuId);
                 return (
-                  <div key={`${a.skuId}_${i}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '0.82rem' }}>
+                  <div key={`${a.skuId}_${i}`} className={styles.alertRow}>
                     <span>
                       <strong>{display?.name ?? a.code}</strong> · {a.type}
-                      {display?.detail && <span style={{ color: 'var(--ink-muted)' }}> ({display.detail})</span>}
+                      {display?.detail && <span className={styles.muted}> ({display.detail})</span>}
                     </span>
                     <Badge tone={a.type === 'Agotado' || a.type === 'Por vencer' ? 'red' : 'gold'}>{a.detail}</Badge>
                   </div>
                 );
               })}
-              {(alerts.data?.alerts ?? []).length === 0 && <p style={{ color: 'var(--ink-muted)', margin: 0 }}>Sin alertas activas.</p>}
+              {(alerts.data?.alerts ?? []).length === 0 && <p className={styles.noAlerts}>Sin alertas activas.</p>}
             </div>
           </Panel>
 
           <Panel title="Accesos rápidos">
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className={styles.quickActions}>
               {perms.manageClientsAndQuote && <Button size="sm" onClick={() => navigate('/clientes')}>Clientes en riesgo</Button>}
               {perms.manageClientsAndQuote && <Button size="sm" variant="secondary" onClick={() => navigate('/cotizador')}>Cotizador</Button>}
               <Button size="sm" variant="secondary" onClick={() => navigate('/ventas')}>Ventas</Button>
             </div>
-            <p style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginTop: 10 }}>Última venta registrada: {formatDate((sales.data ?? []).slice().sort((a: Sale, b: Sale) => b.soldAt.localeCompare(a.soldAt))[0]?.soldAt)}</p>
+            <p className={styles.lastSale}>Última venta registrada: {formatDate((sales.data ?? []).slice().sort((a: Sale, b: Sale) => b.soldAt.localeCompare(a.soldAt))[0]?.soldAt)}</p>
           </Panel>
         </div>
       </div>
