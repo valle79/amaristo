@@ -1,8 +1,5 @@
 import { useMemo, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
 import {
-  clientSchema,
   suggestedActionForStage,
   type Client,
   type ClientFormInput,
@@ -21,31 +18,18 @@ import {
 
 } from '@/data/hooks';
 import { PageSection } from '@/ui/PageSection';
-import { Badge, Button, EmptyState, ErrorBanner, Field, Modal, Panel, SuccessBanner, TableWrap, formatDate } from '@/ui/Kit';
+import { Badge, Button, EmptyState, ErrorBanner, Modal, Panel, SuccessBanner, TableWrap, formatDate } from '@/ui/Kit';
 import { WhatsAppActivity } from '@/ui/WhatsAppActivity';
 import { Pagination, usePagination } from '@/ui/Pagination';
 import { useUpdateClientChannels } from '@/data/hooks';
 import { CHANNEL_LABELS, COMMUNICATION_CHANNELS, type ChannelPreference, type CommunicationChannel } from '@amaristo/domain';
 import shared from '@/ui/Kit.module.css';
 import { QuoteBuilder } from '@/features/cotizador/QuoteBuilder';
+import { ClientFormModal } from './ClientFormModal';
 
 const STAGES: ClientStage[] = ['Prospecto', 'Cotizado', 'Nuevo', 'Recurrente', 'En riesgo', 'Inactivo'];
 const LEVELS: LoyaltyLevelName[] = ['Corona Bronce', 'Corona Plata', 'Corona Oro', 'Corona Real'];
-const CLIENT_TYPES = ['Bodega', 'Minimarket', 'Licorería', 'Bar', 'Restaurante', 'Discoteca', 'Eventos'] as const;
 const INTERACTION_TYPES: InteractionType[] = ['Llamada', 'Visita', 'Mensaje', 'Nota'];
-
-const emptyForm: ClientFormInput = {
-  reasonName: '',
-  tradeName: '',
-  documentType: 'RUC',
-  documentNumber: '',
-  type: 'Bodega',
-  contactName: '',
-  phone: '',
-  district: 'Lima',
-  seller: 'Williams',
-  contactConsent: true,
-};
 
 
 function stageTone(stage: ClientStage): 'neutral' | 'gold' | 'green' | 'red' | 'plum' {
@@ -70,8 +54,7 @@ export function ClientesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quoteClientId, setQuoteClientId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const form = useForm<ClientFormInput>({ resolver: zodResolver(clientSchema), defaultValues: emptyForm });
+  const [submitError, setSubmitError] = useState('');
 
   const list = (clients.data ?? []).filter((c) => {
     const text = `${c.reasonName} ${c.tradeName} ${c.documentNumber} ${c.contactName} ${c.district}`.toLowerCase();
@@ -92,38 +75,28 @@ export function ClientesPage() {
   const interactionsPagination = usePagination(sortedInteractions, 10);
 
   const openNew = () => {
-    form.reset(emptyForm);
+    setSubmitError('');
     setEditing(null);
     setShowForm(true);
   };
 
   const openEdit = (client: Client) => {
-    form.reset({
-      reasonName: client.reasonName,
-      tradeName: client.tradeName,
-      documentType: client.documentType,
-      documentNumber: client.documentNumber,
-      type: client.type,
-      contactName: client.contactName,
-      phone: client.phone,
-      district: client.district,
-      seller: client.seller,
-      contactConsent: client.contactConsent,
-    });
+    setSubmitError('');
     setEditing(client);
     setShowForm(true);
   };
 
-  const submit = form.handleSubmit(async (values) => {
+  const submit = async (values: ClientFormInput) => {
     setFeedback(null);
+    setSubmitError('');
     try {
       await saveClient.mutateAsync({ input: { ...values, id: editing?.id }, role });
       setShowForm(false);
       setFeedback({ type: 'ok', text: editing ? 'Cliente actualizado.' : 'Cliente registrado.' });
     } catch (e) {
-      setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'No se pudo guardar el cliente.' });
+      setSubmitError(e instanceof Error ? e.message : 'No se pudo guardar el cliente.');
     }
-  });
+  };
 
   return (
     <PageSection
@@ -185,49 +158,14 @@ export function ClientesPage() {
       </Panel>
 
       {showForm && (
-        <Modal title={editing ? 'Editar cliente' : 'Nuevo cliente'} onClose={() => setShowForm(false)} wide>
-          <form onSubmit={submit} noValidate>
-            <div className={shared.formGrid}>
-              <Field label="Razón social" error={form.formState.errors.reasonName?.message}>
-                <input {...form.register('reasonName')} />
-              </Field>
-              <Field label="Nombre comercial" error={form.formState.errors.tradeName?.message}>
-                <input {...form.register('tradeName')} />
-              </Field>
-              <Field label="Tipo de documento">
-                <select {...form.register('documentType')}><option value="RUC">RUC</option><option value="DNI">DNI</option></select>
-              </Field>
-              <Field label="Número de documento" error={form.formState.errors.documentNumber?.message}>
-                <input {...form.register('documentNumber')} inputMode="numeric" />
-              </Field>
-              <Field label="Tipo de negocio">
-                <select {...form.register('type')}>{CLIENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
-              </Field>
-              <Field label="Persona de contacto" error={form.formState.errors.contactName?.message}>
-                <input {...form.register('contactName')} />
-              </Field>
-              <Field label="Teléfono (9 dígitos)" error={form.formState.errors.phone?.message}>
-                <input {...form.register('phone')} inputMode="numeric" />
-              </Field>
-              <Field label="Distrito" error={form.formState.errors.district?.message}>
-                <input {...form.register('district')} />
-              </Field>
-              <Field label="Vendedor asignado">
-                <select {...form.register('seller')}><option>Williams</option><option>Rosa</option><option>Carlos</option></select>
-              </Field>
-              <Field label="Consentimiento de contacto">
-                <select {...form.register('contactConsent', { setValueAs: (v) => v === 'true' })}>
-                  <option value="true">Sí, autoriza contacto</option>
-                  <option value="false">No autoriza</option>
-                </select>
-              </Field>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
-              <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>Cancelar</Button>
-              <Button type="submit" disabled={saveClient.isPending}>Guardar cliente</Button>
-            </div>
-          </form>
-        </Modal>
+        <ClientFormModal
+          editing={editing}
+          clients={clients.data ?? []}
+          isSaving={saveClient.isPending}
+          submitError={submitError}
+          onClose={() => setShowForm(false)}
+          onSubmit={submit}
+        />
       )}
 
       {selected && (

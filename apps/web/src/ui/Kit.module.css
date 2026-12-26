@@ -84,6 +84,12 @@
   outline: none;
   box-shadow: 0 0 0 3px rgba(19, 184, 166, 0.16);
 }
+.fieldRequired { color: var(--error-text); font-weight: 700; }
+.fieldInvalid input, .fieldInvalid select, .fieldInvalid textarea { border-color: var(--error); }
+.fieldInvalid input:focus, .fieldInvalid select:focus, .fieldInvalid textarea:focus {
+  border-color: var(--error);
+  box-shadow: 0 0 0 3px var(--error-tint);
+}
 .fieldHint { font-size: 0.74rem; color: var(--text-muted); }
 .fieldError { font-size: 0.74rem; color: var(--error-text); font-weight: 600; }
 
@@ -123,13 +129,34 @@
 .modalHeader {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 14px;
   padding: 16px 22px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
+  flex: 0 0 auto;
 }
+.modalHeading { min-width: 0; }
 .modalTitle { margin: 0; font-family: var(--font-title); color: var(--brand-purple); font-size: 1.2rem; font-weight: 700; }
-.modalBody { padding: 20px 22px; overflow: auto; background: var(--surface-muted); }
+.modalDescription { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; }
+.modalBody { padding: 20px 22px; overflow-y: auto; flex: 1 1 auto; min-height: 0; background: var(--surface-muted); }
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+  .overlay { padding: 12px; }
+  .modalHeader { padding: 14px 16px; }
+  .modalBody { padding: 16px; }
+  .modalFooter { padding: 12px 16px; }
+}
 
 .metric {
   position: relative;

@@ -137,7 +137,7 @@ export async function addInteraction(params: {
 
 export async function recomputeAllClients(referenceDate = now()): Promise<void> {
   const clients = await db.clients.toArray();
-  await db.transaction('rw', db.clients, async () => {
+  await db.transaction('rw', db.clients, db.sales, db.quotes, async () => {
     for (const client of clients) {
       const stage = await computeClientStage(client.id, referenceDate);
       if (stage !== client.stage) await db.clients.put({ ...client, stage, updatedAt: referenceDate });
