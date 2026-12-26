@@ -17,7 +17,7 @@ export async function ensureDemoSeed(force = false): Promise<void> {
   if (existing && !force) return;
   const dataset = generateDemoData();
   const config: ConfigRecord = { id: 'default', ...defaultConfig() };
-  await db.transaction('rw', [db.products, db.skus, db.lots, db.movements, db.clients, db.interactions, db.quotes, db.sales, db.config, db.communications, db.templates], async () => {
+  await db.transaction('rw', [db.products, db.skus, db.lots, db.movements, db.clients, db.interactions, db.quotes, db.sales, db.config, db.communications, db.templates, db.catalogAudit], async () => {
     await Promise.all([
       db.products.clear(),
       db.skus.clear(),
@@ -30,6 +30,7 @@ export async function ensureDemoSeed(force = false): Promise<void> {
       db.config.clear(),
       db.communications.clear(),
       db.templates.clear(),
+      db.catalogAudit.clear(),
     ]);
     await Promise.all([
       db.products.bulkAdd(dataset.products),
@@ -73,6 +74,11 @@ const inventory: InventoryRepository = {
     return db.movements.toArray();
   },
   async saveMovement(movement) { await db.movements.put(movement); },
+  async listCatalogAudit(entityId) {
+    if (entityId) return db.catalogAudit.where('entityId').equals(entityId).toArray();
+    return db.catalogAudit.toArray();
+  },
+  async saveCatalogAudit(entry) { await db.catalogAudit.put(entry); },
   async replaceAll(products, skus, lots, movements) {
     await db.transaction('rw', db.products, db.skus, db.lots, db.movements, async () => {
       await Promise.all([db.products.clear(), db.skus.clear(), db.lots.clear(), db.movements.clear()]);

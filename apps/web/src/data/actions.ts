@@ -8,6 +8,7 @@ import {
   defaultConfig,
   evaluateClientStage,
   evaluateStockAlerts,
+  isStockIn,
   loyaltyDiscountRate,
   selectLotsFefo,
   stockFromMovements,
@@ -51,7 +52,7 @@ function now(): string {
   return new Date().toISOString();
 }
 
-function makeId(prefix: string): string {
+export function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
@@ -160,8 +161,9 @@ export async function registerInventoryMovement(params: {
   const { skuId, type, quantity, unitCostSoles, reason, document, user, note, lotCode, expiresAt } = params;
   if (!Number.isInteger(quantity) || quantity <= 0) throw new Error('La cantidad debe ser un entero mayor a cero');
   if (unitCostSoles < 0) throw new Error('El costo no puede ser negativo');
+  if (type === 'Merma' && !note?.trim()) throw new Error('La nota es obligatoria para registrar una merma');
   const unitCostCents = Math.round(unitCostSoles * 100);
-  const isIn = type === 'Entrada por compra' || type === 'Devolución de cliente' || type === 'Ajuste positivo';
+  const isIn = isStockIn(type);
 
   const movementId = makeId('mov');
   await db.transaction('rw', db.movements, db.skus, db.lots, async () => {
@@ -190,8 +192,26 @@ export async function registerInventoryMovement(params: {
             createdAt: now(),
           };
       await db.lots.put(targetLot);
+      await db.movements.put({
+        id: movementId,
+        date: now(),
+        skuId,
+        lotId: targetLot.id,
+        type: type as MovementType,
+        quantity,
+        unitCostCents: reason === 'Compra' ? unitCostCents : updatedSku.averageCostCents,
+        reason,
+        document,
+        user,
+        note,
+      });
     } else {
       if (currentStock < quantity) throw new Error(`Stock insuficiente: hay ${currentStock} y se solicitan ${quantity}`);
+      const selected = selectLotsFefo(lotList, quantity, now());
+      for (const pick of selected) {
+        const full = lotList.find((l) => l.id === pick.id);
+        if (full) await db.lots.put({ ...full, quantity: Math.max(0, full.quantity - pick.quantity) });
+      }
       if (type === 'Merma') {
         const movement = buildMermaMovement({
           skuId,
@@ -204,25 +224,16 @@ export async function registerInventoryMovement(params: {
           user,
           id: movementId,
         });
-        await db.movements.put(movement);
-        const selected = selectLotsFefo(lotList, quantity, now());
-        for (const pick of selected) {
-          const full = lotList.find((l) => l.id === pick.id);
-          if (full) await db.lots.put({ ...full, quantity: Math.max(0, full.quantity - pick.quantity) });
-        }
+        await db.movements.put({ ...movement, lotId: selected[0]?.id });
       } else {
-        const selected = selectLotsFefo(lotList, quantity);
-        for (const pick of selected) {
-          const full = lotList.find((l) => l.id === pick.id);
-          if (full) await db.lots.put({ ...full, quantity: Math.max(0, full.quantity - pick.quantity) });
-        }
         const movement: Movement = {
           id: movementId,
           date: now(),
           skuId,
+          lotId: selected[0]?.id,
           type: type as MovementType,
           quantity,
-          unitCostCents: isIn && reason === 'Compra' ? unitCostCents : updatedSku.averageCostCents,
+          unitCostCents: updatedSku.averageCostCents,
           reason,
           document,
           user,

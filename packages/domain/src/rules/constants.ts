@@ -46,11 +46,14 @@ export const SAFETY_STOCK_DAYS = 3;
 export const MERMA_REASONS = ['Rotura', 'Vencimiento', 'Faltante', 'Defecto', 'Degustación'] as const;
 
 export const STOP_MOVEMENT_TYPES = [
+  'Apertura de inventario',
   'Entrada por compra',
   'Devolución de cliente',
   'Ajuste positivo',
   'Anulación de venta',
 ] as const;
+
+export const STOCK_IN_MOVEMENT_TYPES = STOP_MOVEMENT_TYPES;
 
 export const OUT_MOVEMENT_TYPES = [
   'Venta',

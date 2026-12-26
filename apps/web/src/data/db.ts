@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  CatalogAuditEntry,
   Client,
   CommunicationLog,
   Interaction,
@@ -29,6 +30,7 @@ export class AmaristoDatabase extends Dexie {
   config!: Table<ConfigRecord, string>;
   communications!: Table<CommunicationLog, string>;
   templates!: Table<MessageTemplate, string>;
+  catalogAudit!: Table<CatalogAuditEntry, string>;
 
   constructor() {
     super('amaristo-crm');
@@ -49,6 +51,12 @@ export class AmaristoDatabase extends Dexie {
     });
     this.version(3).stores({
       communications: 'id, date, clientId, channel, status, quoteId, saleId, skuId, kind',
+    });
+    this.version(4).stores({
+      products: 'id, category, name, brand, active, barcode, updatedAt',
+      skus: 'id, productId, code, active, barcode, updatedAt',
+      movements: 'id, skuId, date, type, reason, lotId',
+      catalogAudit: 'id, entityType, entityId, skuId, date, action',
     });
   }
 }

@@ -6,6 +6,9 @@ export interface Product {
   name: string;
   brand: string;
   active: boolean;
+  barcode?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Sku {
@@ -20,12 +23,16 @@ export interface Sku {
   minStock: number;
   optimalStock: number;
   active: boolean;
+  barcode?: string;
   sourceRow?: number;
   sourceSheet?: string;
   notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type MovementType =
+  | 'Apertura de inventario'
   | 'Entrada por compra'
   | 'Devolución de cliente'
   | 'Ajuste positivo'
@@ -36,6 +43,7 @@ export type MovementType =
   | 'Merma';
 
 export type MovementReason =
+  | 'Apertura'
   | 'Rotura'
   | 'Vencimiento'
   | 'Faltante'
@@ -67,4 +75,22 @@ export interface Movement {
   document: string;
   user: string;
   note?: string;
+}
+
+export interface CatalogChange {
+  field: string;
+  before: string | number | boolean | null;
+  after: string | number | boolean | null;
+}
+
+export interface CatalogAuditEntry {
+  id: string;
+  date: string;
+  entityType: 'Producto' | 'SKU' | 'Importación' | 'Acción masiva';
+  entityId: string;
+  skuId?: string;
+  action: 'Alta' | 'Edición' | 'Activación' | 'Desactivación' | 'Importación' | 'Actualización masiva';
+  changes: CatalogChange[];
+  user: string;
+  document?: string;
 }

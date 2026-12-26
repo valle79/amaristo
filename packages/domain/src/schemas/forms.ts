@@ -21,6 +21,7 @@ export type ClientFormInput = z.infer<typeof clientSchema>;
 export const movementInputSchema = z.object({
   skuId: z.string().min(1),
   type: z.enum([
+    'Apertura de inventario',
     'Entrada por compra',
     'Devolución de cliente',
     'Ajuste positivo',
@@ -32,7 +33,7 @@ export const movementInputSchema = z.object({
   ]),
   quantity: z.number().int().positive('La cantidad debe ser mayor a cero'),
   unitCostCents: z.number().int().nonnegative(),
-  reason: z.enum(['Rotura', 'Vencimiento', 'Faltante', 'Defecto', 'Degustación', 'Compra', 'Conteo', 'Venta', 'Anulación']),
+  reason: z.enum(['Apertura', 'Rotura', 'Vencimiento', 'Faltante', 'Defecto', 'Degustación', 'Compra', 'Conteo', 'Venta', 'Anulación']),
   document: z.string().min(1),
   note: z.string().optional(),
 });

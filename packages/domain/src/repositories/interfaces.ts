@@ -1,6 +1,6 @@
 import type { Client, Interaction } from '../entities/client';
 import type { CommunicationLog, MessageTemplate } from '../entities/communication';
-import type { Lot, Movement, Product, Sku } from '../entities/inventory';
+import type { CatalogAuditEntry, Lot, Movement, Product, Sku } from '../entities/inventory';
 import type { Quote } from '../entities/quote';
 import type { Sale } from '../entities/sale';
 import type { Config } from '../rules/config';
@@ -22,6 +22,8 @@ export interface InventoryRepository {
   saveLot(lot: Lot): Promise<void>;
   listMovements(skuId?: string): Promise<Movement[]>;
   saveMovement(movement: Movement): Promise<void>;
+  listCatalogAudit(entityId?: string): Promise<CatalogAuditEntry[]>;
+  saveCatalogAudit(entry: CatalogAuditEntry): Promise<void>;
   replaceAll(products: Product[], skus: Sku[], lots: Lot[], movements: Movement[]): Promise<void>;
 }
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { defaultConfig, ROLE_PERMISSIONS, type Client, type CommunicationLog, type Quote, type Role, type Sale } from '@amaristo/domain';
 import { repositories } from './repositories';
 import * as actions from './actions';
+import * as catalogActions from './catalogActions';
 import {
   assertCanSendWhatsApp,
   buildQuoteWhatsAppMessage,
@@ -24,6 +25,7 @@ export const keys = {
   alerts: ['alerts'] as const,
   communications: ['communications'] as const,
   templates: ['templates'] as const,
+  catalogAudit: (entityId?: string) => ['catalogAudit', entityId ?? 'all'] as const,
 };
 
 export function usePermissions(role: Role) {
@@ -108,6 +110,56 @@ export function useRegisterInventoryMovement() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: actions.registerInventoryMovement,
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useCatalogAudit(entityId?: string) {
+  return useQuery({
+    queryKey: keys.catalogAudit(entityId),
+    queryFn: () => repositories.inventory.listCatalogAudit(entityId),
+  });
+}
+
+export function useSaveCatalogProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { input: catalogActions.SaveCatalogProductInput; role: Role }) =>
+      catalogActions.saveCatalogProduct(vars.input, vars.role),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useBulkCatalogAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { skuIds: string[]; changes: catalogActions.BulkCatalogChanges; role: Role }) =>
+      catalogActions.bulkUpdateCatalog(vars),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useSetCatalogActive() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { skuIds: string[]; active: boolean; role: Role }) =>
+      catalogActions.setCatalogActive(vars),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useImportCatalog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: catalogActions.importCatalog,
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useImportInitialStock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: catalogActions.importInitialStock,
     onSuccess: () => qc.invalidateQueries(),
   });
 }
