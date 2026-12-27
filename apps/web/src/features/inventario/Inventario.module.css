@@ -453,12 +453,74 @@
 
 .dropzone {
   border: 2px dashed #99F6E4;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #F0FDFA;
-  padding: 20px;
+  padding: 28px 18px;
   text-align: center;
   color: var(--inv-primary-dark);
-  font-size: 0.86rem;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.dropzone strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+
+.dropzoneActive {
+  border-color: var(--inv-primary);
+  background: #CCFBF1;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.step {
+  border: 1px solid var(--inv-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--inv-bg);
+  font-size: 0.8rem;
+  color: var(--inv-text);
+}
+
+.step b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--inv-primary-dark);
+}
+
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.choice {
+  text-align: left;
+  border: 1px solid var(--inv-border);
+  border-radius: 10px;
+  background: var(--inv-surface);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.choice small {
+  display: block;
+  margin-top: 2px;
+  color: var(--inv-secondary);
+  font-size: 0.74rem;
+}
+
+.choiceActive {
+  border-color: var(--inv-primary);
+  background: #F0FDFA;
 }
 
 .notice {
@@ -532,6 +594,36 @@
   border-radius: 8px;
   font-size: 0.8rem;
   cursor: pointer;
+}
+
+.barcodePreviewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  max-height: 460px;
+  overflow: auto;
+}
+
+.barcodePreviewCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--inv-border);
+  border-radius: 8px;
+  background: var(--inv-surface);
+  font-size: 0.82rem;
+}
+
+.barcodeSvg {
+  margin-top: 6px;
+  overflow: auto;
+}
+
+.barcodeSvg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 
 .footerBar {

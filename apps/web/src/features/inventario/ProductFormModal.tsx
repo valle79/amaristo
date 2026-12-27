@@ -101,7 +101,7 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
       category,
       brand,
       barcode: barcode.trim() || undefined,
-      active,
+      active: product ? active : true,
       skus: variants.map((v) => {
         const previous = v.id ? existingById.get(v.id) : undefined;
         return {
@@ -114,7 +114,7 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
           averageCostCents: previous?.averageCostCents ?? 0,
           minStock: Number(v.minStock),
           optimalStock: Number(v.optimalStock),
-          active: v.active,
+          active: product ? v.active : true,
           barcode: v.barcode.trim() || undefined,
           notes: v.notes.trim() || undefined,
           initialStock: v.enableInitialStock ? {
@@ -130,7 +130,9 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
     };
     try {
       const result = await save.mutateAsync({ input, role });
-      onDone(product ? `Producto «${result.product.name}» actualizado correctamente.` : `Producto «${result.product.name}» creado con ${result.skus.length} SKU.`);
+      onDone(product
+        ? `Producto «${result.product.name}» actualizado correctamente.`
+        : `Producto «${result.product.name}» creado con ${result.skus.length} SKU. Código de barras generado: use «Etiqueta» para descargarlo o imprimirlo.`);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar el producto');
@@ -164,14 +166,23 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
                 <input list="inv-brands" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Seleccione o escriba" required />
                 <datalist id="inv-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
               </label>
-              <label className={styles.field}>
-                Código de barras (EAN/UPC)
-                <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="8-14 dígitos, opcional" inputMode="numeric" />
-              </label>
-              <label className={styles.columnOption} style={{ alignSelf: 'end' }}>
-                <input type="checkbox" className={styles.checkbox} checked={active} onChange={(e) => setActive(e.target.checked)} />
-                Producto activo
-              </label>
+              {product ? (
+                <label className={styles.field}>
+                  Código de barras (EAN/UPC)
+                  <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="8-14 dígitos" inputMode="numeric" />
+                </label>
+              ) : (
+                <div className={styles.field}>
+                  <span>Código de barras (EAN/UPC)</span>
+                  <input value="Se genera automáticamente" disabled />
+                </div>
+              )}
+              {product && (
+                <label className={styles.columnOption} style={{ alignSelf: 'end' }}>
+                  <input type="checkbox" className={styles.checkbox} checked={active} onChange={(e) => setActive(e.target.checked)} />
+                  Producto activo
+                </label>
+              )}
             </div>
           </div>
 
@@ -183,7 +194,7 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
               </button>
             </div>
             <p className={styles.fieldHint} style={{ marginBottom: 12 }}>
-              Deje el SKU vacío para generarlo automáticamente. El código generado garantiza unicidad.
+              El SKU y el código de barras único se generan automáticamente al guardar. Después puede descargar o imprimir la etiqueta desde el catálogo.
             </p>
 
             {variants.map((v, index) => (
@@ -197,10 +208,17 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
                   )}
                 </div>
                 <div className={styles.formGrid}>
-                  <label className={styles.field}>
-                    SKU (auto si vacío)
-                    <input value={v.code} onChange={(e) => updateVariant(v.key, { code: e.target.value })} placeholder="Generar automáticamente" />
-                  </label>
+                  {product ? (
+                    <label className={styles.field}>
+                      Código de barras (SKU)
+                      <input value={v.barcode} onChange={(e) => updateVariant(v.key, { barcode: e.target.value })} inputMode="numeric" placeholder="8-14 dígitos" />
+                    </label>
+                  ) : (
+                    <div className={styles.field}>
+                      <span>Código de barras (SKU)</span>
+                      <input value="Se genera automáticamente" disabled />
+                    </div>
+                  )}
                   <label className={styles.field}>
                     Presentación *
                     <input value={v.presentation} onChange={(e) => updateVariant(v.key, { presentation: e.target.value })} required />
@@ -225,18 +243,16 @@ export function ProductFormModal({ product, skus, categories, brands, role, onCl
                     Stock óptimo
                     <input type="number" min="0" step="1" value={v.optimalStock} onChange={(e) => updateVariant(v.key, { optimalStock: e.target.value })} />
                   </label>
-                  <label className={styles.field}>
-                    Código de barras (SKU)
-                    <input value={v.barcode} onChange={(e) => updateVariant(v.key, { barcode: e.target.value })} inputMode="numeric" placeholder="Opcional" />
-                  </label>
                   <label className={styles.field} style={{ gridColumn: 'span 2' }}>
                     Notas
                     <input value={v.notes} onChange={(e) => updateVariant(v.key, { notes: e.target.value })} placeholder="Opcional" />
                   </label>
-                  <label className={styles.columnOption} style={{ alignSelf: 'end' }}>
-                    <input type="checkbox" className={styles.checkbox} checked={v.active} onChange={(e) => updateVariant(v.key, { active: e.target.checked })} />
-                    SKU activo
-                  </label>
+                  {product && (
+                    <label className={styles.columnOption} style={{ alignSelf: 'end' }}>
+                      <input type="checkbox" className={styles.checkbox} checked={v.active} onChange={(e) => updateVariant(v.key, { active: e.target.checked })} />
+                      SKU activo
+                    </label>
+                  )}
                 </div>
 
                 <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--inv-border)' }}>

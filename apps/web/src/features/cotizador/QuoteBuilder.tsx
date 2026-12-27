@@ -31,7 +31,7 @@ export function QuoteBuilder({ initialClientId, role, onClose, onDone, onError }
   const [error, setError] = useState('');
 
   const cfg = config.data;
-  const clientList = clients.data ?? [];
+  const clientList = clients.data?.content ?? [];
   const client = clientList.find((c) => c.id === clientId);
   const skus = catalog.skus.data ?? [];
   const products = catalog.products.data ?? [];

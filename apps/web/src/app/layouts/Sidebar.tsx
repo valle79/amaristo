@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { Role } from '@amaristo/domain';
+import type { Role } from '@/types/api';
 import { getNavigationForRole } from '../navigation/navigation';
 import styles from './Sidebar.module.css';
 
@@ -68,7 +68,7 @@ export function Sidebar({ role, collapsed, mobileOpen, onToggleCollapse, onClose
             <span className={styles.userDot} aria-hidden="true">{role.charAt(0)}</span>
             <div className={styles.userText}>
               <span className={styles.userRole}>{role}</span>
-              <span className={styles.userHint}>Rol simulado · acceso local</span>
+              <span className={styles.userHint}>Sesión autenticada</span>
             </div>
           </div>
           <button

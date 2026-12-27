@@ -15,7 +15,7 @@ import styles from './Inventario.module.css';
 
 type DetailTab = 'general' | 'movimientos' | 'lotes' | 'auditoria';
 
-export function ProductDetailModal({ product, sku, movements, lots, stock, showCosts, role, onClose, onMovement }: {
+export function ProductDetailModal({ product, sku, movements, lots, stock, showCosts, role, onClose, onMovement, onBarcode }: {
   product: Product;
   sku: Sku;
   movements: Movement[];
@@ -25,6 +25,7 @@ export function ProductDetailModal({ product, sku, movements, lots, stock, showC
   role: Role;
   onClose: () => void;
   onMovement: (skuId: string) => void;
+  onBarcode: (skuId: string) => void;
 }) {
   const [tab, setTab] = useState<DetailTab>('general');
   const audit = useCatalogAudit();
@@ -66,7 +67,15 @@ export function ProductDetailModal({ product, sku, movements, lots, stock, showC
           <>
             <div className={styles.detailGrid}>
               <div className={styles.detailItem}><span className={styles.detailLabel}>SKU</span><span className={`${styles.detailValue} ${styles.code}`}>{sku.code}</span></div>
-              <div className={styles.detailItem}><span className={styles.detailLabel}>Código de barras</span><span className={styles.detailValue}>{sku.barcode ?? product.barcode ?? '—'}</span></div>
+              <div className={styles.detailItem}>
+                <span className={styles.detailLabel}>Código de barras</span>
+                <span className={styles.detailValue}>
+                  {sku.barcode ?? product.barcode ?? '—'}
+                  <button type="button" className={styles.btnGhost} style={{ marginLeft: 8 }} onClick={() => onBarcode(sku.id)}>
+                    Ver etiqueta
+                  </button>
+                </span>
+              </div>
               <div className={styles.detailItem}><span className={styles.detailLabel}>Categoría</span><span className={styles.detailValue}>{product.category}</span></div>
               <div className={styles.detailItem}><span className={styles.detailLabel}>Marca</span><span className={styles.detailValue}>{product.brand}</span></div>
               <div className={styles.detailItem}><span className={styles.detailLabel}>Presentación</span><span className={styles.detailValue}>{sku.presentation}</span></div>

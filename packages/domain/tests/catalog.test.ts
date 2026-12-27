@@ -3,7 +3,10 @@ import {
   buildAuditEntry,
   checkInventoryIntegrity,
   diffCatalogChanges,
+  ean13CheckDigit,
   generateSkuCode,
+  generateUniqueBarcode,
+  isValidEan13,
   isStockIn,
   previewCatalogImport,
   previewInitialStockImport,
@@ -222,5 +225,18 @@ describe('integridad del inventario y apertura', () => {
     expect(preview.rejected).toHaveLength(2);
     expect(preview.rejected[0].messages.join(' ')).toContain('ya tiene stock');
     expect(preview.rejected[1].messages.join(' ')).toContain('SKU inexistente');
+  });
+
+  it('genera códigos de barras EAN-13 válidos y únicos', () => {
+    expect(ean13CheckDigit('775123456789')).toBeGreaterThanOrEqual(0);
+    const generated: string[] = [];
+    for (let i = 0; i < 25; i += 1) {
+      generated.push(generateUniqueBarcode(generated));
+    }
+    expect(new Set(generated).size).toBe(25);
+    for (const code of generated) {
+      expect(code).toMatch(/^\d{13}$/);
+      expect(isValidEan13(code)).toBe(true);
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../providers/AppProvider';
 import { Sidebar } from './Sidebar';
@@ -12,20 +12,16 @@ function readCollapsed(): boolean {
 }
 
 export function AppLayout() {
-  const { role, setRole, demoNotice } = useApp();
+  const { role } = useApp();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileOpen(false); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen]);
@@ -40,27 +36,16 @@ export function AppLayout() {
 
   return (
     <div className={`${styles.shell} ${collapsed ? styles.shellCollapsed : ''}`}>
-      <Sidebar
-        role={role}
-        collapsed={collapsed}
-        mobileOpen={mobileOpen}
-        onToggleCollapse={toggleCollapse}
-        onCloseMobile={() => setMobileOpen(false)}
-      />
+      <Sidebar role={role} collapsed={collapsed} mobileOpen={mobileOpen} onToggleCollapse={toggleCollapse} onCloseMobile={() => setMobileOpen(false)} />
       <div className={styles.content}>
-        <AppHeader
-          role={role}
-          setRole={setRole}
-          demoNotice={demoNotice}
-          onOpenMobile={() => setMobileOpen(true)}
-        />
+        <AppHeader onOpenMobile={() => setMobileOpen(true)} />
         <main className={styles.main}>
           <Outlet />
         </main>
         <footer className={styles.footer}>
           <span>Comercial Amaristo</span>
-          <span className={styles.footerDot} aria-hidden="true">·</span>
-          <span>{demoNotice}</span>
+          <span className={styles.footerDot} aria-hidden="true">•</span>
+          <span>Datos y reglas del servidor</span>
         </footer>
       </div>
     </div>

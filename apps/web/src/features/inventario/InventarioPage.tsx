@@ -21,6 +21,8 @@ import { Pagination, usePagination } from '@/ui/Pagination';
 import { PageSection } from '@/ui/PageSection';
 import { Badge, Button, EmptyState, ErrorBanner, Field, Modal, Panel, SuccessBanner, TableWrap, formatDate, formatSoles } from '@/ui/Kit';
 import shared from '@/ui/Kit.module.css';
+import type { BarcodeLabelItem } from '@/data/barcodeLabels';
+import { BarcodeLabelModal } from './BarcodeLabelModal';
 import { BulkActionModal } from './BulkActionModal';
 import { ExportCatalogModal } from './ExportCatalogModal';
 import { ImportCatalogModal } from './ImportCatalogModal';
@@ -52,6 +54,7 @@ export function InventarioPage() {
   const [modalSku, setModalSku] = useState<string | null>(null);
   const [detailSku, setDetailSku] = useState<string | null>(null);
   const [formProduct, setFormProduct] = useState<Product | null | undefined>(undefined);
+  const [labelSkus, setLabelSkus] = useState<string[] | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
@@ -72,7 +75,7 @@ export function InventarioPage() {
 
   const stockOf = (sku: Sku): number => stockBySku[sku.id] ?? stockFromMovements(movements, sku.id);
 
-  const alertLogs = (logs.data ?? []).filter((l) => l.kind === 'stock_alert' && l.channel === 'WhatsApp');
+  const alertLogs = (logs.data?.content ?? []).filter((l) => l.kind === 'stock_alert' && l.channel === 'WhatsApp');
   const lastAlertBySku = new Map<string, typeof alertLogs[number]>();
   for (const l of alertLogs.slice().sort((a, b) => b.date.localeCompare(a.date))) {
     if (l.skuId && !lastAlertBySku.has(l.skuId)) lastAlertBySku.set(l.skuId, l);
@@ -108,6 +111,17 @@ export function InventarioPage() {
       : [...new Set([...prev, ...pageIds])]);
   };
   const clearSelection = () => setSelected([]);
+
+  const labelItems = (ids: string[]): BarcodeLabelItem[] => ids.map((id) => {
+    const sku = skuById.get(id);
+    const product = sku ? productById.get(sku.productId) : undefined;
+    return {
+      barcode: sku?.barcode ?? product?.barcode ?? '',
+      skuCode: sku?.code ?? id,
+      name: product?.name ?? 'Producto',
+      detail: [sku?.presentation, sku?.variant].filter(Boolean).join(' / ') || undefined,
+    };
+  });
 
   const kpis = useMemo(() => {
     const activeSkus = skus.filter((s) => s.active && productById.get(s.productId)?.active).length;
@@ -256,6 +270,7 @@ export function InventarioPage() {
                   {canWrite && <button type="button" className={styles.btnSecondary} onClick={() => void applyQuickActive(true)}>Activar</button>}
                   {canWrite && <button type="button" className={styles.btnSecondary} onClick={() => void applyQuickActive(false)}>Desactivar</button>}
                   <button type="button" className={styles.btnSecondary} onClick={() => setShowExport(true)}>Exportar seleccionados</button>
+                  <button type="button" className={styles.btnSecondary} onClick={() => setLabelSkus(selected)}>Etiquetas ({selected.length})</button>
                   <button type="button" className={styles.btnGhost} style={{ color: '#FFFFFF' }} onClick={clearSelection}>Limpiar</button>
                 </div>
               )}
@@ -307,6 +322,7 @@ export function InventarioPage() {
                           <td>
                             <div className={shared.rowActions}>
                               <button type="button" className={styles.btnGhost} onClick={() => setDetailSku(s.id)}>Ficha</button>
+                              <button type="button" className={styles.btnGhost} onClick={() => setLabelSkus([s.id])}>Etiqueta</button>
                               {canWrite && <button type="button" className={styles.btnSecondary} onClick={() => setModalSku(s.id)}>Movimiento</button>}
                               {canWrite && product && <button type="button" className={styles.btnGhost} onClick={() => setFormProduct(product)}>Editar</button>}
                             </div>
@@ -437,6 +453,15 @@ export function InventarioPage() {
             role={role}
             onClose={() => setDetailSku(null)}
             onMovement={(skuId) => { setDetailSku(null); setModalSku(skuId); }}
+            onBarcode={(skuId) => setLabelSkus([skuId])}
+          />
+        )}
+
+        {labelSkus && (
+          <BarcodeLabelModal
+            items={labelItems(labelSkus)}
+            onClose={() => setLabelSkus(null)}
+            onDone={(text) => setFeedback({ type: 'ok', text })}
           />
         )}
 

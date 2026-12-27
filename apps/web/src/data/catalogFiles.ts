@@ -1,6 +1,5 @@
 import * as XLSX from 'xlsx';
 import {
-  CATALOG_IMPORT_HEADERS,
   type CatalogImportRow,
   type ImportPreview,
   type InitialStockImportRow,
@@ -14,44 +13,71 @@ export const INITIAL_STOCK_HEADERS = ['SKU', 'Cantidad', 'Costo unitario', 'Lote
 const HEADER_ALIASES: Record<string, string> = {
   sku: 'SKU',
   codigo: 'SKU',
-  'código': 'SKU',
+  'codigo (opcional)': 'SKU',
   'codigo sku': 'SKU',
+  'codigo producto': 'SKU',
+  'codigo de producto': 'SKU',
+  cod: 'SKU',
   producto: 'Producto',
   nombre: 'Producto',
   'nombre del producto': 'Producto',
+  descripcion: 'Producto',
+  'descripcion del producto': 'Producto',
+  articulo: 'Producto',
+  item: 'Producto',
   marca: 'Marca',
+  fabricante: 'Marca',
   categoria: 'Categoría',
-  'categoría': 'Categoría',
+  rubro: 'Categoría',
+  linea: 'Categoría',
+  familia: 'Categoría',
   presentacion: 'Presentación',
-  'presentación': 'Presentación',
+  formato: 'Presentación',
+  envase: 'Presentación',
+  capacidad: 'Presentación',
+  tamano: 'Presentación',
   variante: 'Variante',
   'unidades por empaque': 'Unidades por empaque',
   'unidades/empaque': 'Unidades por empaque',
   'unidades por paquete': 'Unidades por empaque',
   precio: 'Precio',
   'precio lista': 'Precio',
+  'precio de lista': 'Precio',
   'precio de venta': 'Precio',
+  'precio venta': 'Precio',
+  'precio unitario': 'Precio',
+  pvp: 'Precio',
   'costo promedio': 'Costo promedio',
-  'costo': 'Costo promedio',
+  costo: 'Costo promedio',
   'stock minimo': 'Stock mínimo',
-  'stock mínimo': 'Stock mínimo',
-  'minimo': 'Stock mínimo',
-  'mínimo': 'Stock mínimo',
+  minimo: 'Stock mínimo',
   'stock optimo': 'Stock óptimo',
-  'stock óptimo': 'Stock óptimo',
-  'optimo': 'Stock óptimo',
-  'óptimo': 'Stock óptimo',
+  optimo: 'Stock óptimo',
   'codigo de barras': 'Código de barras',
-  'código de barras': 'Código de barras',
-  'barcode': 'Código de barras',
+  'codigo de barras (opcional)': 'Código de barras',
+  barcode: 'Código de barras',
+  ean: 'Código de barras',
+  barras: 'Código de barras',
+  'cod barras': 'Código de barras',
+  'codigo barras': 'Código de barras',
   estado: 'Estado',
   activo: 'Estado',
   cantidad: 'Cantidad',
+  stock: 'Cantidad',
+  existencia: 'Cantidad',
+  existencias: 'Cantidad',
+  'cantidad inicial': 'Cantidad',
+  'cantidad en almacen': 'Cantidad',
+  'stock actual': 'Cantidad',
+  'stock inicial': 'Cantidad',
   'costo unitario': 'Costo unitario',
+  'costo de compra': 'Costo unitario',
   lote: 'Lote',
   vencimiento: 'Vencimiento',
   'fecha de vencimiento': 'Vencimiento',
 };
+
+const HEADER_HINTS = new Set(['SKU', 'Producto', 'Marca', 'Categoría', 'Presentación', 'Precio', 'Cantidad']);
 
 function normalizeHeader(value: string): string {
   return value
@@ -84,15 +110,53 @@ export function parseCsvText(text: string): ParsedSheet {
   return extractSheet(wb);
 }
 
+function scoreHeaderRow(cells: unknown[]): number {
+  return cells
+    .map((cell) => canonicalHeader(String(cell ?? '')))
+    .filter((header) => HEADER_HINTS.has(header)).length;
+}
+
 function extractSheet(wb: XLSX.WorkBook): ParsedSheet {
-  const sheetName = wb.SheetNames.find((n) => /catalogo|catálogo|inventario/i.test(n)) ?? wb.SheetNames[0];
-  if (!sheetName) throw new Error('El archivo no contiene hojas de datos');
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheetName], {
-    defval: '',
-    raw: false,
-  });
-  const headers = rows.length > 0 ? Object.keys(rows[0]).map(canonicalHeader) : [];
-  return { headers, rawRows: rows, sheetNames: wb.SheetNames, sheetName };
+  if (wb.SheetNames.length === 0) throw new Error('El archivo no contiene hojas de datos');
+
+  let best: { score: number; sheetName: string; headerIndex: number; matrix: unknown[][] } | null = null;
+  for (const sheetName of wb.SheetNames) {
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], {
+      header: 1,
+      defval: '',
+      raw: false,
+    });
+    const limit = Math.min(matrix.length, 20);
+    for (let index = 0; index < limit; index += 1) {
+      const score = scoreHeaderRow(matrix[index] ?? []);
+      if (!best || score > best.score) best = { score, sheetName, headerIndex: index, matrix };
+    }
+  }
+
+  if (!best || best.score < 2) {
+    throw new Error('No encontramos las columnas del producto. Descargue la plantilla, complete Producto, Marca, Categoría y Precio, y vuelva a cargarla.');
+  }
+
+  const headerCells = (best.matrix[best.headerIndex] ?? []).map((cell) => canonicalHeader(String(cell ?? '')));
+  const rawRows: Record<string, unknown>[] = [];
+  for (let index = best.headerIndex + 1; index < best.matrix.length; index += 1) {
+    const line = best.matrix[index] ?? [];
+    if (line.every((cell) => String(cell ?? '').trim() === '')) continue;
+    const row: Record<string, unknown> = {};
+    headerCells.forEach((header, column) => {
+      if (!header) return;
+      row[header] = line[column] ?? '';
+    });
+    row.__fila = index + 1;
+    rawRows.push(row);
+  }
+
+  return {
+    headers: [...new Set(headerCells.filter(Boolean))],
+    rawRows,
+    sheetNames: wb.SheetNames,
+    sheetName: best.sheetName,
+  };
 }
 
 export async function readCatalogFile(file: File): Promise<ParsedSheet> {
@@ -106,12 +170,130 @@ export async function readCatalogFile(file: File): Promise<ParsedSheet> {
 
 function parseNumber(value: unknown): number {
   if (typeof value === 'number') return value;
-  const text = String(value ?? '').trim().replace(/[S/$\s]/g, '');
+  const text = String(value ?? '').trim();
   if (!text) return Number.NaN;
-  const normalized = text.includes(',') && text.includes('.')
-    ? text.replace(/,/g, '')
-    : text.replace(',', '.');
-  return Number(normalized);
+  const match = text.match(/-?\d[\d.,]*/);
+  if (!match) return Number.NaN;
+  let numeric = match[0];
+  if (numeric.includes(',') && numeric.includes('.')) numeric = numeric.replace(/,/g, '');
+  else if (numeric.includes(',')) numeric = numeric.replace(',', '.');
+  return Number(numeric);
+}
+
+function blankNumber(value: unknown, fallback: number): number {
+  if (value === '' || value === undefined || value === null) return fallback;
+  const parsed = parseNumber(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function generateSku(name: string, used: Set<string>): string {
+  const base = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 20);
+  const root = base.length >= 3 ? base : 'PROD';
+  let candidate = root;
+  let suffix = 0;
+  while (used.has(candidate)) {
+    suffix += 1;
+    const tail = `-${suffix}`;
+    candidate = `${root.slice(0, 32 - tail.length)}${tail}`;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+function isExampleRow(name: string, sku: string): boolean {
+  return /borrar esta fila/i.test(name) || sku.toUpperCase() === 'AM-EJEMPLO';
+}
+
+export interface CatalogStockHint {
+  rowNumber: number;
+  sku: string;
+  quantity: number;
+  unitCostSoles: number;
+}
+
+export interface PreparedCatalogImport {
+  rows: CatalogImportRow[];
+  stock: CatalogStockHint[];
+  skippedExamples: number;
+  ignoredBarcodes: number;
+  generatedSkus: number;
+}
+
+export function prepareCatalogImport(
+  rawRows: Record<string, unknown>[],
+  existingCodes: string[] = [],
+): PreparedCatalogImport {
+  const used = new Set(existingCodes.map((code) => code.trim().toUpperCase()).filter(Boolean));
+  const rows: CatalogImportRow[] = [];
+  const stock: CatalogStockHint[] = [];
+  let skippedExamples = 0;
+  let ignoredBarcodes = 0;
+  let generatedSkus = 0;
+
+  rawRows.forEach((row, index) => {
+    const name = String(getField(row, 'Producto') ?? '').trim();
+    let sku = String(getField(row, 'SKU') ?? '').trim();
+    if (!name && !sku) return;
+    if (isExampleRow(name, sku)) {
+      skippedExamples += 1;
+      return;
+    }
+
+    if (!sku && name) {
+      sku = generateSku(name, used);
+      generatedSkus += 1;
+    } else if (sku) {
+      used.add(sku.toUpperCase());
+    }
+
+    const barcodeRaw = String(getField(row, 'Código de barras') ?? '').replace(/\D/g, '');
+    let barcode: string | undefined;
+    if (barcodeRaw) {
+      if (/^\d{8,14}$/.test(barcodeRaw)) barcode = barcodeRaw;
+      else ignoredBarcodes += 1;
+    }
+
+    const rowNumber = Number(row.__fila) || index + 2;
+    const quantity = parseNumber(getField(row, 'Cantidad'));
+    const unitCostRaw = getField(row, 'Costo unitario');
+    const unitCost = unitCostRaw === '' || unitCostRaw === undefined || unitCostRaw === null
+      ? parseNumber(getField(row, 'Costo promedio'))
+      : parseNumber(unitCostRaw);
+
+    rows.push({
+      rowNumber,
+      sku,
+      name,
+      brand: String(getField(row, 'Marca') ?? '').trim(),
+      category: String(getField(row, 'Categoría') ?? '').trim(),
+      presentation: String(getField(row, 'Presentación') ?? '').trim() || 'Unidad',
+      variant: String(getField(row, 'Variante') ?? '').trim(),
+      unitsPerPack: Math.max(1, Math.round(blankNumber(getField(row, 'Unidades por empaque'), 1)) || 1),
+      priceSoles: parseNumber(getField(row, 'Precio')),
+      averageCostSoles: Math.max(0, blankNumber(getField(row, 'Costo promedio'), 0)),
+      minStock: Math.max(0, Math.round(blankNumber(getField(row, 'Stock mínimo'), 0))),
+      optimalStock: Math.max(0, Math.round(blankNumber(getField(row, 'Stock óptimo'), 0))),
+      barcode,
+      active: parseBoolean(getField(row, 'Estado')),
+    });
+
+    if (Number.isFinite(quantity) && quantity > 0) {
+      stock.push({
+        rowNumber,
+        sku,
+        quantity: Math.round(quantity),
+        unitCostSoles: Number.isFinite(unitCost) && unitCost > 0 ? unitCost : Math.max(0, blankNumber(getField(row, 'Costo promedio'), 0)),
+      });
+    }
+  });
+
+  return { rows, stock, skippedExamples, ignoredBarcodes, generatedSkus };
 }
 
 function parseBoolean(value: unknown): boolean {
@@ -140,36 +322,12 @@ export function validateHeaders(
 }
 
 export function mapCatalogRows(rawRows: Record<string, unknown>[]): CatalogImportRow[] {
-  return rawRows.map((row, index) => ({
-    rowNumber: index + 2,
-    sku: String(getField(row, 'SKU') ?? '').trim(),
-    name: String(getField(row, 'Producto') ?? '').trim(),
-    brand: String(getField(row, 'Marca') ?? '').trim(),
-    category: String(getField(row, 'Categoría') ?? '').trim(),
-    presentation: String(getField(row, 'Presentación') ?? '').trim(),
-    variant: String(getField(row, 'Variante') ?? '').trim(),
-    unitsPerPack: parseNumber(getField(row, 'Unidades por empaque')),
-    priceSoles: parseNumber(getField(row, 'Precio')),
-    averageCostSoles: (() => {
-      const raw = getField(row, 'Costo promedio');
-      return raw === '' || raw === undefined || raw === null ? 0 : parseNumber(raw);
-    })(),
-    minStock: (() => {
-      const raw = getField(row, 'Stock mínimo');
-      return raw === '' || raw === undefined || raw === null ? 0 : parseNumber(raw);
-    })(),
-    optimalStock: (() => {
-      const raw = getField(row, 'Stock óptimo');
-      return raw === '' || raw === undefined || raw === null ? 0 : parseNumber(raw);
-    })(),
-    barcode: String(getField(row, 'Código de barras') ?? '').trim() || undefined,
-    active: parseBoolean(getField(row, 'Estado')),
-  }));
+  return prepareCatalogImport(rawRows).rows;
 }
 
 export function mapInitialStockRows(rawRows: Record<string, unknown>[]): InitialStockImportRow[] {
   return rawRows.map((row, index) => ({
-    rowNumber: index + 2,
+    rowNumber: Number(row.__fila) || index + 2,
     sku: String(getField(row, 'SKU') ?? '').trim(),
     quantity: parseNumber(getField(row, 'Cantidad')),
     unitCostSoles: parseNumber(getField(row, 'Costo unitario')),
@@ -363,13 +521,48 @@ export const CATALOG_EXPORT_COLUMNS: CatalogExportColumn[] = [
   { key: 'activeLots', label: 'Lotes activos', getValue: ({ activeLots }) => activeLots },
 ];
 
-export function downloadTemplate(format: 'xlsx' | 'csv'): void {
-  const example = [
-    'AM-NEW-001', 'Cerveza ejemplo', 'Marca Demo', 'Cervezas', 'Botella 330 ml',
-    'Six pack', 6, 12.5, 7.2, 10, 24, '', 'Activo',
-  ];
-  if (format === 'csv') downloadCsv([...CATALOG_IMPORT_HEADERS], [example], 'plantilla-importacion-catalogo.csv');
-  else downloadXlsx([...CATALOG_IMPORT_HEADERS], [example], 'plantilla-importacion-catalogo.xlsx');
+const PRODUCT_TEMPLATE_HEADERS = [
+  'Código (opcional)',
+  'Producto',
+  'Marca',
+  'Categoría',
+  'Presentación',
+  'Precio',
+  'Costo',
+  'Cantidad en almacén',
+  'Código de barras',
+];
+
+export function downloadTemplate(format: 'xlsx' | 'csv' = 'xlsx'): void {
+  const example = ['', 'EJEMPLO borrar esta fila', 'Marca Demo', 'Cervezas', 'Botella 620 ml', 8.5, 5.2, 24, ''];
+  if (format === 'csv') {
+    downloadCsv(PRODUCT_TEMPLATE_HEADERS, [example], 'plantilla-productos-amaristo.csv');
+    return;
+  }
+
+  const guide = XLSX.utils.aoa_to_sheet([
+    ['Cómo cargar productos'],
+    [''],
+    ['1. Complete la hoja Productos. Una fila por producto.'],
+    ['2. Obligatorio: Producto, Marca, Categoría y Precio.'],
+    ['3. El código puede quedar vacío. El sistema lo crea.'],
+    ['4. Si Presentación queda vacía, se guarda como Unidad.'],
+    ['5. Cantidad en almacén es opcional. Si la escribe, también entra el stock.'],
+    ['6. Borre la fila de ejemplo antes de importar.'],
+    ['7. Precio y costo van en soles. Ejemplo: 12.50'],
+    ['8. También se aceptan columnas como Descripción, Código, Stock o PVP.'],
+  ]);
+  guide['!cols'] = [{ wch: 88 }];
+  const products = XLSX.utils.aoa_to_sheet([PRODUCT_TEMPLATE_HEADERS, example]);
+  products['!cols'] = PRODUCT_TEMPLATE_HEADERS.map((header) => ({ wch: Math.max(18, header.length + 2) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, products, 'Productos');
+  XLSX.utils.book_append_sheet(wb, guide, 'Como llenar');
+  const bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  triggerDownload(
+    new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    'plantilla-productos-amaristo.xlsx',
+  );
 }
 
 export function downloadInitialStockTemplate(format: 'xlsx' | 'csv'): void {

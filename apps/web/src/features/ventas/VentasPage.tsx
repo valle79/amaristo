@@ -1,77 +1,92 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Send, Ban } from 'lucide-react';
-import type { PaymentMethod, Sale } from '@amaristo/domain';
+import type { SaleResponse } from '@/types/api';
 import { useApp } from '@/app/providers/AppProvider';
-import { useCancelSale, useClients, useCommunications, usePermissions, useSales, useShareWhatsApp } from '@/data/hooks';
+import { useCancelSale, useCommunications, usePermissions, useRegisterCommunication, useSales } from '@/data/hooks';
+import { useToast } from '@/contexts/ToastContext';
+import { executeHandoff } from '@/services/communications/handoff';
+import { toErrorMessage } from '@/services/api/api-error';
 import { PageSection } from '@/ui/PageSection';
-import { Badge, Button, EmptyState, ErrorBanner, Field, Modal, Panel, SuccessBanner, TableWrap, formatDate, formatSoles } from '@/ui/Kit';
+import { Badge, Button, EmptyState, ErrorBanner, Field, Modal, Panel, TableWrap, formatDate } from '@/ui/Kit';
 import { WhatsAppActivity } from '@/ui/WhatsAppActivity';
-import { Pagination, usePagination } from '@/ui/Pagination';
+import { Pagination, useServerPagination } from '@/ui/Pagination';
+import { formatPercent, formatSolesOptional } from '@/utils/format';
 import shared from '@/ui/Kit.module.css';
 
-const PAYMENT_METHODS: PaymentMethod[] = ['Efectivo', 'Transferencia', 'Yape/Plin', 'Tarjeta'];
-
 export function VentasPage() {
-  const { role, demoNotice } = useApp();
+  const { role } = useApp();
   const perms = usePermissions(role);
-  const sales = useSales();
-  const clients = useClients();
-  const logs = useCommunications();
-  const cancel = useCancelSale();
-  const share = useShareWhatsApp();
+  const toast = useToast();
   const navigate = useNavigate();
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(25);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [method, setMethod] = useState('Todos');
-  const [selected, setSelected] = useState<Sale | null>(null);
+  const [status, setStatus] = useState('');
+  const [selected, setSelected] = useState<SaleResponse | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const list = (sales.data ?? []).filter((s) => {
-    const date = s.soldAt.slice(0, 10);
-    return (!from || date >= from) && (!to || date <= to) && (method === 'Todos' || s.paymentMethod === method);
-  }).sort((a, b) => b.soldAt.localeCompare(a.soldAt));
-  const pagination = usePagination(list);
+  const fromIso = from ? new Date(`${from}T00:00:00`).toISOString() : undefined;
+  const toIso = to ? new Date(`${to}T23:59:59`).toISOString() : undefined;
 
-  const selectedLive = selected ? (sales.data ?? []).find((s) => s.id === selected.id) ?? selected : null;
+  const salesQ = useSales({ page, size, sort: 'soldAt,desc', from: fromIso, to: toIso, status: status || undefined });
+  const pagination = useServerPagination(salesQ.data, page, setPage, setSize);
+  const activityQ = useCommunications(selected ? { saleId: selected.id, size: 100 } : undefined);
+  const cancel = useCancelSale();
+  const send = useRegisterCommunication();
 
-  const shareSaleOneClick = async (s: Sale): Promise<boolean> => {
-    const client = (clients.data ?? []).find((c) => c.id === s.clientId);
-    if (!client) {
-      setFeedback({ type: 'err', text: `Cliente no encontrado para ${s.number}.` });
-      return false;
-    }
-    setFeedback(null);
+  const shareSale = async (sale: SaleResponse) => {
     try {
-      const { mode, log } = await share.shareSale(s, client, role);
-      setFeedback({ type: 'ok', text: mode === 'cloud'
-        ? `Venta ${s.number} y comprobante enviados por WhatsApp a ${log.recipient}.`
-        : `WhatsApp abierto con el resumen de ${s.number} listo para enviar a ${log.recipient}.` });
+      const response = await send.mutateAsync({
+        clientId: sale.clientId,
+        saleId: sale.id,
+        channel: 'WhatsApp',
+        recipient: '',
+      });
+      await executeHandoff(response);
+      toast.success('Comunicación registrada', response.handoff.instructions);
       return true;
-    } catch (e) {
-      setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'No se pudo enviar por WhatsApp' });
+    } catch (error) {
+      toast.error('No se pudo registrar la comunicación', toErrorMessage(error));
       return false;
     }
+  };
+
+  const handleCancel = async () => {
+    if (!cancelId) return;
+    try {
+      await cancel.mutateAsync(cancelId);
+      toast.success('Venta anulada', 'El stock fue restaurado en el kardex.');
+      setCancelId(null);
+      setSelected(null);
+    } catch (error) {
+      toast.error('No se pudo anular la venta', toErrorMessage(error));
+    }
+  };
+
+  const updateFilter = (setter: (value: string) => void, value: string) => {
+    setter(value);
+    setPage(0);
   };
 
   return (
     <PageSection
       title="Ventas"
-      subtitle="Comprobantes del prototipo, descuento automático de stock por FEFO y reversa al anular."
+      subtitle="Comprobantes y anulaciones gestionadas por el servidor con descuento FEFO y reversa de inventario."
       actions={perms.manageClientsAndQuote && <Button onClick={() => navigate('/cotizador')}>Ir al cotizador</Button>}
     >
-      {feedback?.type === 'ok' && <SuccessBanner message={feedback.text} />}
-      {feedback?.type === 'err' && <ErrorBanner message={feedback.text} />}
+      {salesQ.isError && <ErrorBanner message={toErrorMessage(salesQ.error)} />}
 
-      <Panel title={`Registro de ventas (${list.length})`}>
+      <Panel title={`Registro de ventas (${pagination.totalItems})`}>
         <div className={shared.toolbar}>
-          <Field label="Desde"><input type="date" value={from} onChange={(e) => { setFrom(e.target.value); pagination.setPage(1); }} /></Field>
-          <Field label="Hasta"><input type="date" value={to} onChange={(e) => { setTo(e.target.value); pagination.setPage(1); }} /></Field>
-          <Field label="Medio de pago">
-            <select value={method} onChange={(e) => { setMethod(e.target.value); pagination.setPage(1); }}>
-              <option value="Todos">Todos</option>
-              {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+          <Field label="Desde"><input type="date" value={from} onChange={(e) => updateFilter(setFrom, e.target.value)} /></Field>
+          <Field label="Hasta"><input type="date" value={to} onChange={(e) => updateFilter(setTo, e.target.value)} /></Field>
+          <Field label="Estado">
+            <select value={status} onChange={(e) => updateFilter(setStatus, e.target.value)}>
+              <option value="">Todos</option>
+              <option value="Confirmada">Confirmada</option>
+              <option value="Anulada">Anulada</option>
             </select>
           </Field>
         </div>
@@ -92,17 +107,17 @@ export function VentasPage() {
                   <td>{formatDate(s.soldAt)}</td>
                   <td>{s.paymentMethod}</td>
                   <td>{s.seller}</td>
-                  <td className={shared.num}>{formatSoles(s.baseCents)}</td>
-                  <td className={shared.num}>{formatSoles(s.igvCents)}</td>
-                  <td className={shared.num}>{formatSoles(s.totalCents)}</td>
+                  <td className={shared.num}>{formatSolesOptional(s.baseCents)}</td>
+                  <td className={shared.num}>{formatSolesOptional(s.igvCents)}</td>
+                  <td className={shared.num}>{formatSolesOptional(s.totalCents)}</td>
                   <td><Badge tone={s.status === 'Confirmada' ? 'green' : 'red'}>{s.status}</Badge></td>
                   <td>
                     <div className={shared.rowActions}>
                       <Button size="sm" variant="secondary" onClick={() => setSelected(s)} title="Ver detalles">
                         <Eye size={16} />
                       </Button>
-                      {perms.manageClientsAndQuote && s.status === 'Confirmada' && (
-                        <Button size="sm" disabled={share.isPending} onClick={() => void shareSaleOneClick(s)} title="Enviar por WhatsApp">
+                      {perms.viewCommunications && s.status === 'Confirmada' && (
+                        <Button size="sm" disabled={send.isPending} onClick={() => void shareSale(s)} title="Compartir por WhatsApp">
                           <Send size={16} />
                         </Button>
                       )}
@@ -115,53 +130,55 @@ export function VentasPage() {
                   </td>
                 </tr>
               ))}
-              {list.length === 0 && <tr><td colSpan={10}><EmptyState>Sin ventas para los filtros aplicados.</EmptyState></td></tr>}
+              {!salesQ.isLoading && pagination.pageItems.length === 0 && (
+                <tr><td colSpan={10}><EmptyState>Sin ventas para los filtros aplicados.</EmptyState></td></tr>
+              )}
             </tbody>
           </table>
         </TableWrap>
         <Pagination state={pagination} />
       </Panel>
 
-      {selectedLive && (
-        <Modal title={`Venta ${selectedLive.number}`} onClose={() => setSelected(null)} wide>
+      {selected && (
+        <Modal title={`Venta ${selected.number}`} onClose={() => setSelected(null)} wide>
           <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid var(--oro)', paddingBottom: 12, marginBottom: 12 }}>
-            <div><strong style={{ fontFamily: 'var(--font-title)', fontSize: '1.3rem' }}>Comercial Amaristo</strong><br /><span style={{ fontSize: '0.8rem' }}>{demoNotice}</span></div>
-            <div style={{ textAlign: 'right' }}><strong>{selectedLive.number}</strong><br /><span>{formatDate(selectedLive.soldAt)} · {selectedLive.paymentMethod}</span></div>
+            <div><strong style={{ fontFamily: 'var(--font-title)', fontSize: '1.3rem' }}>Comercial Amaristo</strong><br /><span style={{ fontSize: '0.8rem' }}>Comprobante de venta</span></div>
+            <div style={{ textAlign: 'right' }}><strong>{selected.number}</strong><br /><span>{formatDate(selected.soldAt)} · {selected.paymentMethod}</span></div>
           </div>
-          <p><strong>Cliente:</strong> {selectedLive.clientName} · <strong>Vendedor:</strong> {selectedLive.seller} · <strong>Estado:</strong> {selectedLive.status}</p>
+          <p><strong>Cliente:</strong> {selected.clientName} · <strong>Vendedor:</strong> {selected.seller} · <strong>Estado:</strong> {selected.status}</p>
           <TableWrap>
             <table>
               <thead><tr><th>SKU</th><th>Producto</th><th className={shared.num}>Cant.</th><th className={shared.num}>P. unit.</th><th className={shared.num}>Total</th></tr></thead>
               <tbody>
-                {selectedLive.lines.map((l) => (
+                {selected.lines.map((l) => (
                   <tr key={l.id}>
                     <td className={shared.num}>{l.code}</td>
                     <td>{l.productName} · {l.presentation}</td>
                     <td className={shared.num}>{l.quantity}</td>
-                    <td className={shared.num}>{formatSoles(l.unitPriceCents)}</td>
-                    <td className={shared.num}>{formatSoles(l.lineTotalCents)}</td>
+                    <td className={shared.num}>{formatSolesOptional(l.unitPriceCents)}</td>
+                    <td className={shared.num}>{formatSolesOptional(l.lineTotalCents)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </TableWrap>
           <div style={{ maxWidth: 340, marginLeft: 'auto', marginTop: 12 }}>
-            <div className={shared.totalLine}><span>Base imponible</span><strong>{formatSoles(selectedLive.baseCents)}</strong></div>
-            <div className={shared.totalLine}><span>IGV</span><strong>{formatSoles(selectedLive.igvCents)}</strong></div>
-            <div className={`${shared.totalLine} ${shared.totalHighlight}`}><span>Total</span><strong>{formatSoles(selectedLive.totalCents)}</strong></div>
-            {perms.viewMargins && <div className={shared.totalLine}><span>Margen</span><strong>{(selectedLive.marginRate * 100).toFixed(2)} %</strong></div>}
+            <div className={shared.totalLine}><span>Base imponible</span><strong>{formatSolesOptional(selected.baseCents)}</strong></div>
+            <div className={shared.totalLine}><span>IGV</span><strong>{formatSolesOptional(selected.igvCents)}</strong></div>
+            <div className={`${shared.totalLine} ${shared.totalHighlight}`}><span>Total</span><strong>{formatSolesOptional(selected.totalCents)}</strong></div>
+            {perms.viewMargins && <div className={shared.totalLine}><span>Margen</span><strong>{formatPercent(selected.marginRate, 2)}</strong></div>}
           </div>
-          {perms.manageClientsAndQuote && selectedLive.status === 'Confirmada' && (
+          {perms.viewCommunications && selected.status === 'Confirmada' && (
             <div style={{ marginTop: 14 }}>
-              <Button size="sm" disabled={share.isPending} onClick={() => void shareSaleOneClick(selectedLive).then((ok) => { if (ok) setSelected(null); })}>
+              <Button size="sm" disabled={send.isPending} onClick={() => void shareSale(selected)}>
                 <Send size={16} style={{ marginRight: 6 }} />
-                Enviar venta por WhatsApp
+                Compartir por WhatsApp
               </Button>
             </div>
           )}
           <div style={{ marginTop: 18 }}>
             <Panel title="Actividad de WhatsApp">
-              <WhatsAppActivity logs={(logs.data ?? []).filter((l) => l.saleId === selectedLive.id)} compact />
+              <WhatsAppActivity logs={activityQ.data?.content ?? []} compact />
             </Panel>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
@@ -173,19 +190,10 @@ export function VentasPage() {
 
       {cancelId && (
         <Modal title="Anular venta" onClose={() => setCancelId(null)}>
-          <p>Se generará un movimiento de reversa y el stock volverá al kardex. Esta acción no se puede deshacer.</p>
+          <p>Se generará un documento de reversa y el stock volverá al kardex. Esta acción no se puede deshacer.</p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
             <Button variant="secondary" onClick={() => setCancelId(null)}>Cancelar</Button>
-            <Button variant="danger" disabled={cancel.isPending} onClick={async () => {
-              setFeedback(null);
-              try {
-                await cancel.mutateAsync({ saleId: cancelId, user: role, role });
-                setCancelId(null);
-                setFeedback({ type: 'ok', text: 'Venta anulada y stock devuelto.' });
-              } catch (e) {
-                setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'No se pudo anular la venta' });
-              }
-            }}>Confirmar anulación</Button>
+            <Button variant="danger" disabled={cancel.isPending} onClick={() => void handleCancel()}>Confirmar anulación</Button>
           </div>
         </Modal>
       )}

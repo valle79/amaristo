@@ -5,11 +5,12 @@ import {
   LayoutDashboard,
   ReceiptText,
   Settings,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
-import { ROLE_PERMISSIONS, type Role } from '@amaristo/domain';
-
-type Permissions = (typeof ROLE_PERMISSIONS)[Role];
+import type { Permissions } from '@/contexts/AuthContext';
+import type { Role } from '@/types/api';
+import { getPermissions } from '@/contexts/AuthContext';
 
 export interface NavigationItem {
   to: string;
@@ -67,13 +68,19 @@ export const NAVIGATION: readonly NavigationSection[] = [
         to: '/inventario',
         label: 'Inventario',
         icon: Boxes,
-        visibleIf: (p) => p.registerEntriesAndMermas || p.viewCosts !== 'none',
+        visibleIf: (p) => p.viewInventory,
       },
     ],
   },
   {
     title: 'Sistema',
     items: [
+      {
+        to: '/usuarios',
+        label: 'Usuarios',
+        icon: ShieldCheck,
+        visibleIf: (p) => p.manageUsers,
+      },
       {
         to: '/configuracion',
         label: 'Configuración',
@@ -85,7 +92,7 @@ export const NAVIGATION: readonly NavigationSection[] = [
 ];
 
 export function getNavigationForRole(role: Role): NavigationSection[] {
-  const permissions = ROLE_PERMISSIONS[role];
+  const permissions = getPermissions(role);
   return NAVIGATION.map((section) => ({
     title: section.title,
     items: section.items.filter((item) => item.visibleIf(permissions)),

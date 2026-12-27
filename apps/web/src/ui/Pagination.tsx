@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from './Kit';
+import type { PageResponse } from '@/types/api';
 import styles from './Kit.module.css';
 
 export const DEFAULT_PAGE_SIZE = 25;
@@ -44,6 +45,29 @@ export function usePagination<T>(items: T[], initialPageSize = DEFAULT_PAGE_SIZE
       setPageSizeState(size);
       setPageState(1);
     },
+  };
+}
+
+export function useServerPagination<T>(
+  response: PageResponse<T> | undefined,
+  page: number,
+  setPage: (page: number) => void,
+  setPageSize: (size: number) => void,
+): PaginationState<T> {
+  const items = response?.content ?? [];
+  const totalItems = Number(response?.totalElements ?? 0);
+  const pageSize = response?.size ?? DEFAULT_PAGE_SIZE;
+  const totalPages = Math.max(1, Number(response?.totalPages ?? 1));
+  return {
+    page: Math.min(Math.max(1, page), totalPages),
+    pageSize,
+    totalItems,
+    totalPages,
+    from: totalItems === 0 ? 0 : (Math.min(Math.max(1, page), totalPages) - 1) * pageSize + 1,
+    to: Math.min(Math.min(Math.max(1, page), totalPages) * pageSize, totalItems),
+    pageItems: items,
+    setPage,
+    setPageSize,
   };
 }
 

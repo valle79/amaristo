@@ -219,7 +219,7 @@ export function CotizadorPage() {
   };
 
   const shareQuoteOneClick = async (q: Quote): Promise<boolean> => {
-    const client = (clients.data ?? []).find((c) => c.id === q.clientId);
+    const client = (clients.data?.content ?? []).find((c) => c.id === q.clientId);
     if (!client) {
       setFeedback({ type: 'err', text: `Cliente no encontrado para ${q.number}.` });
       return false;
@@ -238,7 +238,7 @@ export function CotizadorPage() {
     }
   };
 
-  const list = (quotes.data ?? []).slice().sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+  const list = (quotes.data?.content ?? []).slice().sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
   const pagination = usePagination(list);
 
   return (

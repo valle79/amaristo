@@ -56,7 +56,8 @@ export function ClientesPage() {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [submitError, setSubmitError] = useState('');
 
-  const list = (clients.data ?? []).filter((c) => {
+  const clientRows = clients.data?.content ?? [];
+  const list = clientRows.filter((c) => {
     const text = `${c.reasonName} ${c.tradeName} ${c.documentNumber} ${c.contactName} ${c.district}`.toLowerCase();
     return (
       text.includes(search.toLowerCase()) &&
@@ -66,7 +67,7 @@ export function ClientesPage() {
   });
 
   const pagination = usePagination(list);
-  const selected = clients.data?.find((c) => c.id === selectedId) ?? null;
+  const selected = clientRows.find((c) => c.id === selectedId) ?? null;
   const interactions = useInteractions(selectedId ?? undefined);
   const sortedInteractions = useMemo(
     () => (interactions.data ?? []).slice().sort((a, b) => b.date.localeCompare(a.date)),
@@ -160,7 +161,7 @@ export function ClientesPage() {
       {showForm && (
         <ClientFormModal
           editing={editing}
-          clients={clients.data ?? []}
+          clients={clientRows}
           isSaving={saveClient.isPending}
           submitError={submitError}
           onClose={() => setShowForm(false)}
@@ -188,7 +189,7 @@ export function ClientesPage() {
           )}
           {perms.manageClientsAndQuote && (
             <Panel title="Envíos por WhatsApp de este cliente" subtitle="Historial de cotizaciones y ventas compartidas">
-              <WhatsAppActivity logs={(communications.data ?? []).filter((l) => l.clientId === selected.id && l.channel === 'WhatsApp')} compact />
+              <WhatsAppActivity logs={(communications.data?.content ?? []).filter((l) => l.clientId === selected.id && l.channel === 'WhatsApp')} compact />
             </Panel>
           )}
           <Panel title="Historial de interacciones">

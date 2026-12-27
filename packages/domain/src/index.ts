@@ -27,3 +27,7 @@ export type { ClientRepository, CommunicationRepository, InventoryRepository, Qu
 export { clientSchema, movementInputSchema } from './schemas/forms';
 export type { ClientFormInput } from './schemas/forms';
 export * from './schemas/catalog';
+export type { TaskPriority, TaskStatus, TaskModule, TaskAction, OperationalTask, TaskCompletion, TaskSnooze } from './entities/task';
+export * from './rules/tasks';
+export * from './services/task-engine';
+export * from './services/task-state';

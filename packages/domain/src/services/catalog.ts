@@ -57,6 +57,29 @@ export function generateSkuCode(params: {
   return `${prefix}-${String(sequence).padStart(3, '0')}`;
 }
 
+export function ean13CheckDigit(first12: string): number {
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) {
+    sum += Number(first12[i]) * (i % 2 === 0 ? 1 : 3);
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+export function isValidEan13(code: string): boolean {
+  return /^\d{13}$/.test(code) && ean13CheckDigit(code.slice(0, 12)) === Number(code[12]);
+}
+
+export function generateUniqueBarcode(existingBarcodes: Iterable<string>): string {
+  const used = new Set(existingBarcodes);
+  const base = Number(Date.now().toString().slice(-9));
+  for (let offset = 0; offset < 100_000; offset += 1) {
+    const body = `775${String((base + offset) % 1_000_000_000).padStart(9, '0')}`;
+    const candidate = `${body}${ean13CheckDigit(body)}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  throw new Error('No se pudo generar un código de barras único');
+}
+
 export function diffCatalogChanges<T extends object>(
   before: T,
   after: Partial<T>,
