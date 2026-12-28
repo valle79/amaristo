@@ -522,7 +522,6 @@ export const CATALOG_EXPORT_COLUMNS: CatalogExportColumn[] = [
 ];
 
 const PRODUCT_TEMPLATE_HEADERS = [
-  'Código (opcional)',
   'Producto',
   'Marca',
   'Categoría',
@@ -530,11 +529,12 @@ const PRODUCT_TEMPLATE_HEADERS = [
   'Precio',
   'Costo',
   'Cantidad en almacén',
+  'Código (opcional)',
   'Código de barras',
 ];
 
 export function downloadTemplate(format: 'xlsx' | 'csv' = 'xlsx'): void {
-  const example = ['', 'EJEMPLO borrar esta fila', 'Marca Demo', 'Cervezas', 'Botella 620 ml', 8.5, 5.2, 24, ''];
+  const example = ['EJEMPLO borrar esta fila', 'Marca Demo', 'Cervezas', 'Botella 620 ml', 8.5, 5.2, 24, '', ''];
   if (format === 'csv') {
     downloadCsv(PRODUCT_TEMPLATE_HEADERS, [example], 'plantilla-productos-amaristo.csv');
     return;
@@ -543,14 +543,12 @@ export function downloadTemplate(format: 'xlsx' | 'csv' = 'xlsx'): void {
   const guide = XLSX.utils.aoa_to_sheet([
     ['Cómo cargar productos'],
     [''],
-    ['1. Complete la hoja Productos. Una fila por producto.'],
-    ['2. Obligatorio: Producto, Marca, Categoría y Precio.'],
-    ['3. El código puede quedar vacío. El sistema lo crea.'],
-    ['4. Si Presentación queda vacía, se guarda como Unidad.'],
-    ['5. Cantidad en almacén es opcional. Si la escribe, también entra el stock.'],
-    ['6. Borre la fila de ejemplo antes de importar.'],
-    ['7. Precio y costo van en soles. Ejemplo: 12.50'],
-    ['8. También se aceptan columnas como Descripción, Código, Stock o PVP.'],
+    ['1. Complete una fila por producto en la hoja «Productos».'],
+    ['2. Obligatorio: Producto, Marca, Categoría y Precio (en soles).'],
+    ['3. El código SKU se genera automáticamente si deja «Código (opcional)» vacío.'],
+    ['4. Si agrega Costo y Cantidad en almacén, también se registra el stock inicial.'],
+    ['5. Precio y costo van en soles, por ejemplo: 12.50'],
+    ['6. Puede borrar la fila de ejemplo; si la deja, el sistema la ignora.'],
   ]);
   guide['!cols'] = [{ wch: 88 }];
   const products = XLSX.utils.aoa_to_sheet([PRODUCT_TEMPLATE_HEADERS, example]);

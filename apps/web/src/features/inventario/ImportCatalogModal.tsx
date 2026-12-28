@@ -1,335 +1,251 @@
-import { useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toErrorMessage } from '@/services/api/api-error';
+import { catalogService } from '@/services/catalog.service';
 import {
-  CATALOG_IMPORT_HEADERS,
-  previewCatalogImport,
-  previewInitialStockImport,
-  type ExistingProductPolicy,
-  type Movement,
-  type Product,
-  type Role,
-  type Sku,
-} from '@amaristo/domain';
-import { useImportCatalog, useImportInitialStock } from '@/data/hooks';
-import {
-  downloadImportReport,
-  downloadInitialStockReport,
-  downloadInitialStockTemplate,
   downloadTemplate,
-  INITIAL_STOCK_HEADERS,
-  mapCatalogRows,
-  mapInitialStockRows,
+  prepareCatalogImport,
   readCatalogFile,
   validateHeaders,
-  type ParsedSheet,
+  type CatalogStockHint,
 } from '@/data/catalogFiles';
+import type { CatalogImportRow } from '@amaristo/domain';
+import type { ImportPreviewResponse, ImportRequest, Role } from '@/types/api';
 import { Button, Modal } from '@/ui/Kit';
-import { Pagination, usePagination } from '@/ui/Pagination';
 import styles from './Inventario.module.css';
 
-const REQUIRED_CATALOG_HEADERS = ['SKU', 'Producto', 'Marca', 'Categoría', 'Presentación', 'Precio'] as const;
-const REQUIRED_STOCK_HEADERS = ['SKU', 'Cantidad', 'Costo unitario'] as const;
+const REQUIRED_HEADERS = ['Producto', 'Marca', 'Categoría', 'Precio'] as const;
 
-type ImportMode = 'catalogo' | 'existencias';
-type PreviewFilter = 'todos' | 'validos' | 'rechazados';
+function makeRequest(rows: CatalogImportRow[], updateExisting: boolean): ImportRequest {
+  return {
+    rows,
+    policy: updateExisting ? 'actualizar' : 'omitir',
+    allowNewCategoriesAndBrands: true,
+  };
+}
 
-export function ImportCatalogModal({ products, skus, movements, role, onClose, onDone }: {
-  products: Product[];
-  skus: Sku[];
-  movements: Movement[];
+async function loadSkuIdByCode(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  let page = 0;
+  for (;;) {
+    const response = await catalogService.listSkus({ page, size: 100 });
+    for (const sku of response.content) map.set(sku.code.toUpperCase(), sku.id);
+    if (response.last || response.content.length === 0) break;
+    page += 1;
+  }
+  return map;
+}
+
+export function ImportCatalogModal({ products: _products, skus, movements: _movements, role: _role, onClose, onDone }: {
+  products: unknown[];
+  skus: Array<{ code: string }>;
+  movements: unknown[];
   role: Role;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
-  const [mode, setMode] = useState<ImportMode>('catalogo');
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
-  const [sheet, setSheet] = useState<ParsedSheet | null>(null);
-  const [headerErrors, setHeaderErrors] = useState<string[]>([]);
-  const [policy, setPolicy] = useState<ExistingProductPolicy>('omitir');
-  const [allowNew, setAllowNew] = useState(true);
-  const [filter, setFilter] = useState<PreviewFilter>('todos');
+  const [rows, setRows] = useState<CatalogImportRow[]>([]);
+  const [stockHints, setStockHints] = useState<CatalogStockHint[]>([]);
+  const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
+  const [updateExisting, setUpdateExisting] = useState(false);
   const [error, setError] = useState('');
-  const importCatalog = useImportCatalog();
-  const importInitialStock = useImportInitialStock();
+  const [previewing, setPreviewing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
-  const mappedCatalogRows = useMemo(
-    () => (sheet && mode === 'catalogo' ? mapCatalogRows(sheet.rawRows) : []),
-    [sheet, mode],
-  );
-  const mappedStockRows = useMemo(
-    () => (sheet && mode === 'existencias' ? mapInitialStockRows(sheet.rawRows) : []),
-    [sheet, mode],
-  );
-  const catalogPreview = useMemo(
-    () => (mappedCatalogRows.length
-      ? previewCatalogImport({
-          rows: mappedCatalogRows,
-          products,
-          skus,
-          policy,
-          allowNewCategoriesAndBrands: allowNew,
-        })
-      : null),
-    [mappedCatalogRows, products, skus, policy, allowNew],
-  );
-  const stockPreview = useMemo(
-    () => (mappedStockRows.length
-      ? previewInitialStockImport({ rows: mappedStockRows, skus, movements })
-      : null),
-    [mappedStockRows, skus, movements],
-  );
-
-  const displayRows = useMemo(() => {
-    if (mode === 'catalogo' && catalogPreview) {
-      return catalogPreview.rows
-        .filter((r) => filter === 'todos'
-          || (filter === 'validos' && r.status === 'valida')
-          || (filter === 'rechazados' && r.status === 'rechazada'))
-        .map((r) => ({
-          rowNumber: r.rowNumber,
-          code: r.code,
-          name: r.name,
-          detail: `${r.brand} / ${r.category}`,
-          status: r.status,
-          messages: r.messages,
-        }));
-    }
-    if (mode === 'existencias' && stockPreview) {
-      return stockPreview.rows
-        .filter((r) => filter === 'todos'
-          || (filter === 'validos' && r.status === 'valida')
-          || (filter === 'rechazados' && r.status === 'rechazada'))
-        .map((r) => ({
-          rowNumber: r.rowNumber,
-          code: r.row.sku,
-          name: `${r.row.quantity} und.`,
-          detail: `Costo S/ ${r.row.unitCostSoles} · Lote ${r.row.lotCode || 'L-APERTURA'}`,
-          status: r.status,
-          messages: r.messages,
-        }));
-    }
-    return [];
-  }, [mode, catalogPreview, stockPreview, filter]);
-
-  const rowsPage = usePagination(displayRows);
-
-  const switchMode = (next: ImportMode) => {
-    setMode(next);
-    setSheet(null);
-    setFileName('');
-    setHeaderErrors([]);
+  const runPreview = async (nextRows: CatalogImportRow[], nextUpdate: boolean) => {
+    setPreviewing(true);
     setError('');
-    setFilter('todos');
+    try {
+      const result = await catalogService.previewImport(makeRequest(nextRows, nextUpdate));
+      setPreview(result);
+    } catch (e) {
+      setPreview(null);
+      setError(toErrorMessage(e));
+    } finally {
+      setPreviewing(false);
+    }
   };
 
-  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  useEffect(() => {
+    if (rows.length > 0) void runPreview(rows, updateExisting);
+  }, [updateExisting]);
+
+  const loadFile = async (file: File) => {
     setError('');
-    setSheet(null);
-    setHeaderErrors([]);
-    if (!file) return;
+    setPreview(null);
+    setRows([]);
+    setStockHints([]);
+    setFileName(file.name);
     try {
       const parsed = await readCatalogFile(file);
-      const required = mode === 'catalogo' ? REQUIRED_CATALOG_HEADERS : REQUIRED_STOCK_HEADERS;
-      const missing = validateHeaders(parsed.headers, required);
-      setFileName(file.name);
-      setSheet(parsed);
-      setHeaderErrors(missing);
-      rowsPage.setPage(1);
+      const missing = validateHeaders(parsed.headers, REQUIRED_HEADERS);
+      if (missing.length > 0) {
+        throw new Error(`Faltan columnas obligatorias: ${missing.join(', ')}. Descargue la plantilla para ver el formato correcto.`);
+      }
+      const prepared = prepareCatalogImport(parsed.rawRows, skus.map((s) => s.code));
+      if (prepared.rows.length === 0) {
+        throw new Error('El archivo no tiene filas de productos para importar.');
+      }
+      setRows(prepared.rows);
+      setStockHints(prepared.stock);
+      await runPreview(prepared.rows, updateExisting);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo leer el archivo');
+      setError(toErrorMessage(e));
     }
-    event.target.value = '';
   };
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) void loadFile(file);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) void loadFile(file);
+  };
+
+  const createdCodes = new Set(
+    (preview?.rows ?? [])
+      .filter((r) => r.status === 'valida' && r.action === 'crear')
+      .map((r) => (r.code ?? '').toUpperCase()),
+  );
+  const pendingStock = stockHints.filter((h) => createdCodes.has(h.sku.toUpperCase()));
+  const rejectedRows = (preview?.rows ?? []).filter((r) => r.status === 'rechazada').slice(0, 8);
+  const canImport = Boolean(preview) && !preview?.aborted && (preview?.summary.valid ?? 0) > 0
+    && !previewing && !importing;
 
   const handleImport = async () => {
+    if (!preview || !canImport) return;
+    setImporting(true);
     setError('');
     try {
-      if (mode === 'catalogo') {
-        if (!catalogPreview || headerErrors.length > 0) return;
-        const result = await importCatalog.mutateAsync({
-          rows: mappedCatalogRows,
-          policy,
-          allowNewCategoriesAndBrands: allowNew,
-          role,
-          fileName,
-        });
-        onDone(
-          `Importación de catálogo completada: ${result.applied} registro(s) aplicados` +
-          `${result.preview.rejected.length ? `, ${result.preview.rejected.length} rechazado(s)` : ''}.`,
-        );
-      } else {
-        if (!stockPreview || headerErrors.length > 0) return;
-        const result = await importInitialStock.mutateAsync({ rows: mappedStockRows, role, fileName });
-        onDone(`Existencias iniciales registradas: ${result.applied} movimiento(s) de apertura.`);
+      const result = await catalogService.applyImport(makeRequest(rows, updateExisting));
+      let stockApplied = 0;
+      if (pendingStock.length > 0) {
+        const skuIdByCode = await loadSkuIdByCode();
+        for (const hint of pendingStock) {
+          const skuId = skuIdByCode.get(hint.sku.toUpperCase());
+          if (!skuId) continue;
+          await catalogService.registerMovement({
+            skuId,
+            type: 'Entrada por compra',
+            quantity: hint.quantity,
+            unitCostCents: Math.round(hint.unitCostSoles * 100),
+            reason: 'Apertura',
+            document: fileName || 'IMPORTACION',
+            note: 'Existencia inicial desde importación de productos',
+          });
+          stockApplied += 1;
+        }
       }
+      await queryClient.invalidateQueries();
+      onDone(
+        `Importación completada: ${result.created} producto(s) creado(s)` +
+        `${result.updated ? `, ${result.updated} actualizado(s)` : ''}` +
+        `${result.omitted ? `, ${result.omitted} omitido(s)` : ''}` +
+        `${stockApplied ? `, ${stockApplied} apertura(s) de stock` : ''}.`,
+      );
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo completar la importación');
+      setError(toErrorMessage(e));
+    } finally {
+      setImporting(false);
     }
   };
-
-  const isPending = importCatalog.isPending || importInitialStock.isPending;
-  const canImport = Boolean(sheet) && headerErrors.length === 0 && !isPending
-    && (mode === 'catalogo'
-      ? (catalogPreview?.valid.length ?? 0) > 0
-      : (stockPreview?.valid.length ?? 0) > 0)
-    && !(mode === 'catalogo' && catalogPreview?.aborted);
 
   return (
     <Modal
-      title="Importar inventario"
-      description="Archivos XLSX o CSV con validación previa, detección de duplicados y carga transaccional."
+      title="Importar productos"
+      description="Sube tu Excel o CSV y el sistema crea los productos y su stock inicial automáticamente."
       onClose={onClose}
       wide
     >
       <div className={styles.root}>
-        <div className={styles.tabs}>
-          <button type="button" className={`${styles.tab} ${mode === 'catalogo' ? styles.tabActive : ''}`} onClick={() => switchMode('catalogo')}>
-            Catálogo de productos
-          </button>
-          <button type="button" className={`${styles.tab} ${mode === 'existencias' ? styles.tabActive : ''}`} onClick={() => switchMode('existencias')}>
-            Existencias iniciales (apertura)
-          </button>
+        <div className={styles.steps}>
+          <div className={styles.step}>
+            <b>1</b>
+            <span>Descarga la plantilla y completa <strong>Producto, Marca, Categoría y Precio</strong> (en soles). El código SKU se genera solo; si agregas <strong>Costo</strong> y <strong>Cantidad en almacén</strong>, también entra el stock inicial.</span>
+          </div>
+          <div className={styles.step}>
+            <b>2</b>
+            <span>Sube el archivo. Verificamos las filas antes de guardar y te decimos cuántas se crearán.</span>
+          </div>
         </div>
 
         <div className={styles.toolbar}>
-          <label className={styles.btnSecondary} style={{ cursor: 'pointer' }}>
-            Seleccionar archivo XLSX / CSV
-            <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => void handleFile(e)} style={{ display: 'none' }} aria-label="Archivo de importación" />
-          </label>
-          <button type="button" className={styles.btnGhost} onClick={() => downloadTemplate('xlsx')}>
-            Plantilla XLSX
+          <button type="button" className={styles.btnSecondary} onClick={() => downloadTemplate('xlsx')}>
+            Descargar plantilla Excel
           </button>
           <button type="button" className={styles.btnGhost} onClick={() => downloadTemplate('csv')}>
-            Plantilla CSV
+            Descargar plantilla CSV
           </button>
-          {mode === 'existencias' && <>
-            <button type="button" className={styles.btnGhost} onClick={() => downloadInitialStockTemplate('xlsx')}>
-              Plantilla existencias XLSX
-            </button>
-            <button type="button" className={styles.btnGhost} onClick={() => downloadInitialStockTemplate('csv')}>
-              Plantilla existencias CSV
-            </button>
-          </>}
-          {fileName && <span className={styles.muted}>Archivo: <strong>{fileName}</strong></span>}
         </div>
 
+        <div
+          className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ''}`}
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click(); }}
+        >
+          {fileName ? (
+            <>Archivo cargado: <strong>{fileName}</strong> · Haga clic para elegir otro</>
+          ) : (
+            <>Haga clic o arrastre su archivo <strong>.xlsx / .csv</strong> aquí</>
+          )}
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleInputChange} style={{ display: 'none' }} aria-label="Archivo de productos" />
+        </div>
+
+        {previewing && <div className={`${styles.notice} ${styles.noticeWarn}`}>Revisando el archivo…</div>}
         {error && <div className={`${styles.notice} ${styles.noticeError}`} role="alert">{error}</div>}
 
-        {headerErrors.length > 0 && (
-          <div className={`${styles.notice} ${styles.noticeError}`} role="alert">
-            Encabezados obligatorios faltantes: <strong>{headerErrors.join(', ')}</strong>.
-            Encabezados esperados: {mode === 'catalogo' ? CATALOG_IMPORT_HEADERS.join(', ') : INITIAL_STOCK_HEADERS.join(', ')}.
-          </div>
-        )}
-
-        {mode === 'catalogo' && (
-          <div className={styles.toolbar}>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>Productos existentes:</label>
-            <select value={policy} onChange={(e) => setPolicy(e.target.value as ExistingProductPolicy)} aria-label="Política de SKU existente">
-              <option value="omitir">Omitir SKU existentes</option>
-              <option value="actualizar">Actualizar campos permitidos</option>
-              <option value="cancelar">Cancelar si hay SKU existentes</option>
-            </select>
-            <label className={styles.columnOption}>
-              <input type="checkbox" className={styles.checkbox} checked={allowNew} onChange={(e) => setAllowNew(e.target.checked)} />
-              Permitir categorías y marcas nuevas
-            </label>
-          </div>
-        )}
-
-        {sheet && headerErrors.length === 0 && (
+        {preview && !previewing && (
           <>
-            {mode === 'catalogo' && catalogPreview && (
-              <>
-                <div className={styles.summaryGrid}>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>Total filas</div><div className={styles.summaryValue}>{catalogPreview.summary.total}</div></div>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>A crear</div><div className={styles.summaryValue}>{catalogPreview.summary.toCreate}</div></div>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>A actualizar</div><div className={styles.summaryValue}>{catalogPreview.summary.toUpdate}</div></div>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>Omitidos</div><div className={styles.summaryValue}>{catalogPreview.summary.omitted}</div></div>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>Rechazados</div><div className={styles.summaryValue}>{catalogPreview.summary.rejected}</div></div>
-                </div>
-                {(catalogPreview.summary.unknownCategories.length > 0 || catalogPreview.summary.unknownBrands.length > 0) && (
-                  <div className={`${styles.notice} ${allowNew ? styles.noticeWarn : styles.noticeError}`}>
-                    Categorías nuevas: {catalogPreview.summary.unknownCategories.join(', ') || 'ninguna'} ·
-                    Marcas nuevas: {catalogPreview.summary.unknownBrands.join(', ') || 'ninguna'}
-                  </div>
-                )}
-                {catalogPreview.aborted && (
-                  <div className={`${styles.notice} ${styles.noticeError}`}>
-                    La política «Cancelar» detiene la importación porque hay SKU ya registrados.
-                  </div>
-                )}
-                <div className={styles.toolbar}>
-                  <button type="button" className={`${styles.tab} ${filter === 'todos' ? styles.tabActive : ''}`} onClick={() => setFilter('todos')}>Todos ({catalogPreview.rows.length})</button>
-                  <button type="button" className={`${styles.tab} ${filter === 'validos' ? styles.tabActive : ''}`} onClick={() => setFilter('validos')}>Válidos ({catalogPreview.valid.length})</button>
-                  <button type="button" className={`${styles.tab} ${filter === 'rechazados' ? styles.tabActive : ''}`} onClick={() => setFilter('rechazados')}>Rechazados ({catalogPreview.rejected.length})</button>
-                  <button type="button" className={styles.btnSecondary} onClick={() => downloadImportReport(catalogPreview)}>
-                    Descargar reporte de errores XLSX
-                  </button>
-                </div>
-              </>
-            )}
-
-            {mode === 'existencias' && stockPreview && (
-              <>
-                <div className={styles.summaryGrid}>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>Total filas</div><div className={styles.summaryValue}>{stockPreview.rows.length}</div></div>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>Válidas (apertura)</div><div className={styles.summaryValue}>{stockPreview.valid.length}</div></div>
-                  <div className={styles.summaryBox}><div className={styles.summaryLabel}>Rechazadas</div><div className={styles.summaryValue}>{stockPreview.rejected.length}</div></div>
-                </div>
-                <div className={`${styles.notice} ${styles.noticeOk}`}>
-                  Cada fila válida genera un movimiento «Apertura de inventario» y su lote; no se edita el stock manualmente.
-                </div>
-                <div className={styles.toolbar}>
-                  <button type="button" className={`${styles.tab} ${filter === 'todos' ? styles.tabActive : ''}`} onClick={() => setFilter('todos')}>Todos</button>
-                  <button type="button" className={`${styles.tab} ${filter === 'validos' ? styles.tabActive : ''}`} onClick={() => setFilter('validos')}>Válidos</button>
-                  <button type="button" className={`${styles.tab} ${filter === 'rechazados' ? styles.tabActive : ''}`} onClick={() => setFilter('rechazados')}>Rechazados</button>
-                  <button type="button" className={styles.btnSecondary} onClick={() => downloadInitialStockReport(stockPreview)}>
-                    Descargar reporte de errores XLSX
-                  </button>
-                </div>
-              </>
-            )}
-
-            <div className={styles.tableWrap} style={{ maxHeight: 300 }}>
-              <table className={styles.table}>
-                <thead>
-                  <tr><th>Fila</th><th>SKU</th><th>Producto / Cantidad</th><th>Detalle</th><th>Estado</th><th>Validación</th></tr>
-                </thead>
-                <tbody>
-                  {rowsPage.pageItems.map((r) => (
-                    <tr key={`${r.rowNumber}_${r.code}`}>
-                      <td className={styles.num}>{r.rowNumber}</td>
-                      <td className={styles.code}>{r.code || '—'}</td>
-                      <td>{r.name || '—'}</td>
-                      <td className={styles.muted}>{r.detail}</td>
-                      <td>
-                        <span className={`${styles.pill} ${r.status === 'valida' ? styles.pillOk : r.status === 'rechazada' ? styles.pillDanger : styles.pillNeutral}`}>
-                          {r.status}
-                        </span>
-                      </td>
-                      <td className={styles.muted}>{r.messages.join(' · ') || 'OK'}</td>
-                    </tr>
-                  ))}
-                  {displayRows.length === 0 && <tr><td colSpan={6} className={styles.muted}>Sin registros para este filtro.</td></tr>}
-                </tbody>
-              </table>
+            <div className={styles.summaryGrid}>
+              <div className={styles.summaryBox}><div className={styles.summaryLabel}>Productos nuevos</div><div className={styles.summaryValue}>{preview.summary.toCreate}</div></div>
+              <div className={styles.summaryBox}><div className={styles.summaryLabel}>A actualizar</div><div className={styles.summaryValue}>{preview.summary.toUpdate}</div></div>
+              <div className={styles.summaryBox}><div className={styles.summaryLabel}>Ya existen (omitidos)</div><div className={styles.summaryValue}>{preview.summary.omitted}</div></div>
+              <div className={styles.summaryBox}><div className={styles.summaryLabel}>Rechazados</div><div className={styles.summaryValue}>{preview.summary.rejected}</div></div>
+              <div className={styles.summaryBox}><div className={styles.summaryLabel}>Aperturas de stock</div><div className={styles.summaryValue}>{pendingStock.length}</div></div>
             </div>
-            <Pagination state={rowsPage} />
-          </>
-        )}
 
-        {!sheet && (
-          <div className={styles.dropzone}>
-            Cargue un archivo Excel (.xlsx) o CSV para validar encabezados, campos obligatorios, SKU duplicados, categorías y marcas antes de importar.
-          </div>
+            <label className={styles.columnOption}>
+              <input
+                type="checkbox"
+                className={styles.checkbox}
+                checked={updateExisting}
+                onChange={(e) => setUpdateExisting(e.target.checked)}
+              />
+              Actualizar productos que ya existen (si no, se omiten)
+            </label>
+
+            {rejectedRows.length > 0 && (
+              <div className={`${styles.notice} ${styles.noticeWarn}`}>
+                <strong>Filas que no se importarán:</strong>
+                <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+                  {rejectedRows.map((r) => (
+                    <li key={r.rowNumber}>Fila {r.rowNumber}: {r.messages.join(' · ') || 'datos inválidos'}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
 
         <div className={styles.footerBar}>
           <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
           <button type="button" className={styles.btnPrimary} disabled={!canImport} onClick={() => void handleImport()}>
-            {isPending ? 'Importando…' : `Importar ${mode === 'catalogo' ? (catalogPreview?.valid.length ?? 0) : (stockPreview?.valid.length ?? 0)} registro(s) válidos`}
+            {importing ? 'Importando…' : `Importar ${preview?.summary.valid ?? 0} fila(s)`}
           </button>
         </div>
       </div>
